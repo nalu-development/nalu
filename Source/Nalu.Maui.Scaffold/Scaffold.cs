@@ -370,6 +370,40 @@ public partial class Scaffold : Page, IPageContainer<Page>, IDisposable
     public static readonly BindableProperty TabBarVisibilityProperty =
         BindableProperty.CreateAttached("TabBarVisibility", typeof(ScaffoldTabBarVisibility), typeof(Scaffold), ScaffoldTabBarVisibility.Visible);
 
+    /// <summary>Bindable property for <see cref="IsInteractiveBackEnabled"/>.</summary>
+    public static readonly BindableProperty IsInteractiveBackEnabledProperty =
+        BindableProperty.Create(nameof(IsInteractiveBackEnabled), typeof(bool), typeof(Scaffold), true, propertyChanged: OnIsInteractiveBackEnabledChanged);
+
+    /// <summary>
+    /// Gets or sets whether the finger may scrub the top page away: the Android predictive-back
+    /// preview and the iOS edge-swipe pop. Defaults to <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    /// The scaffold already holds the scrub back while one of its own overlays is open. Set this
+    /// to <see langword="false"/> for what it cannot see — typically a popup presented by another
+    /// library — and back to <see langword="true"/> when that is gone. Turning it off also sends a
+    /// scrub already under the finger back to rest.
+    /// <para>
+    /// Only the gesture's preview is held back, not back itself: on Android the back press still
+    /// arrives when the gesture completes, and is handled like a press of the back button — the
+    /// app's <c>AndroidLifecycle.OnBackPressed</c> delegates first, the scaffold (overlays, then
+    /// the page) only when none of them handles it.
+    /// </para>
+    /// </remarks>
+    public bool IsInteractiveBackEnabled
+    {
+        get => (bool)GetValue(IsInteractiveBackEnabledProperty);
+        set => SetValue(IsInteractiveBackEnabledProperty, value);
+    }
+
+    private static void OnIsInteractiveBackEnabledChanged(BindableObject bindable, object oldValue, object newValue)
+    {
+        if (newValue is false)
+        {
+            ((Scaffold)bindable).Presenter?.CancelInteractiveBack();
+        }
+    }
+
 
     /// <summary>
     /// Gets or sets the page type of the root to open at startup. Optional: when not set, the
@@ -1637,6 +1671,17 @@ public partial class Scaffold : Page, IPageContainer<Page>, IDisposable
     /// <returns>True when a pop was dispatched.</returns>
     protected override bool OnBackButtonPressed()
     {
+#if ANDROID
+        // The dispatcher callback is pumping the OnBackPressed lifecycle delegates, and one of
+        // them is MAUI's own: it forwards the press to the window, which lands here. Acting on it
+        // would pop from INSIDE the pump — before the app's delegates have had their say, and
+        // whatever they answer. The callback decides once all of them have run.
+        if (_pumpingBackDelegates)
+        {
+            return false;
+        }
+#endif
+
         // Overlays dismiss (topmost first) before the navigation engine is ever consulted —
         // the same policy §7.2 defines for popups.
         if (Presenter is { HasOverlay: true } presenter)

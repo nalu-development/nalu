@@ -159,6 +159,8 @@ internal sealed class ScaffoldPresenter(Scaffold scaffold) : IScaffoldPresenter,
     /// <summary>Whether a predictive-back preview is currently scrubbing.</summary>
     public bool HasBackPreview => _backPreviewActive;
 
+    public void CancelInteractiveBack() => CancelBackPreview();
+
     public async Task SynchronizeAsync(ScaffoldRoot root, ScaffoldPresentationHint hint)
     {
         if (scaffold.Handler is not IPlatformViewHandler { PlatformView: ScaffoldLayout platformView, MauiContext: { } mauiContext } ||
@@ -564,7 +566,9 @@ internal sealed class ScaffoldPresenter(Scaffold scaffold) : IScaffoldPresenter,
     /// Predictive back, gesture started: peek-mounts the page below (presentation-only, no
     /// lifecycle — the engine still owns the stack) beneath the fragment container so the
     /// scrubbed page reveals it. Guarded pages (<see cref="ILeavingGuard"/>) get NO preview —
-    /// the committed back still routes through the engine, which runs the guard.
+    /// the committed back still routes through the engine, which runs the guard. Neither does a
+    /// page under an overlay, ours (<see cref="HasOverlay"/>) or one the app declared by turning
+    /// <see cref="Scaffold.IsInteractiveBackEnabled"/> off: back belongs to the overlay there.
     /// </summary>
     public void StartBackPreview()
     {
@@ -573,6 +577,7 @@ internal sealed class ScaffoldPresenter(Scaffold scaffold) : IScaffoldPresenter,
         if (_backPreviewActive
             || scaffold.IsNavigationInFlight
             || HasOverlay
+            || !scaffold.IsInteractiveBackEnabled
             || _pageLayer is not { } pageLayer
             || _container is not { } container
             || scaffold.Handler is not IPlatformViewHandler { MauiContext: { } mauiContext }
@@ -1831,6 +1836,11 @@ internal sealed class ScaffoldPresenter(Scaffold scaffold) : IScaffoldPresenter,
 
         _overlays.Add(entry);
         scaffold.UpdateBackCallbackEnabled();
+
+        // Back belongs to the overlay from here on: a page-back still scrubbing under the finger
+        // (the overlay was opened by a timer, a result arriving, another finger) must not go on
+        // to pop the page from under it.
+        CancelBackPreview();
 
         // A new sheet/popup takes the keyboard over from the page (or the entry below it), and
         // follows its content's natural size from now on.

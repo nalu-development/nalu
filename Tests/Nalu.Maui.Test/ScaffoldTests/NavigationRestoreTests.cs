@@ -119,6 +119,8 @@ public class NavigationRestoreTests
 
         public bool IsOverlayPresented(ScaffoldOverlayRequest request) => false;
 
+        public void CancelInteractiveBack() { }
+
         public void ReleasePage(Page page)
         {
         }

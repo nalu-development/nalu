@@ -67,6 +67,13 @@ internal interface IScaffoldPresenter
     bool IsOverlayPresented(ScaffoldOverlayRequest request);
 
     /// <summary>
+    /// Sends a back gesture still under the finger (Android predictive-back preview, iOS
+    /// edge-swipe pop) back to rest, as if the finger had let go early. No-op when none is in
+    /// flight. The gesture itself may go on: it just no longer moves anything.
+    /// </summary>
+    void CancelInteractiveBack();
+
+    /// <summary>
     /// Releases the platform state the presenter holds for a page that has left the navigation
     /// model for good. Called by <see cref="Scaffold.FlushRetiredPages"/> BEFORE the page is
     /// unparented, so the presenter can still reach it; a page it never materialized is a no-op.
