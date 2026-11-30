@@ -152,10 +152,14 @@ internal static class ForeignPopup
     }
 
     /// <summary>
-    /// The app-side back hook (<c>AndroidLifecycle.OnBackPressed</c>, registered in MauiProgram):
-    /// consumes back while the popup is open, closing it — and stays out of the way otherwise.
+    /// The app-side back hook (<c>AndroidLifecycle.OnBackPressed</c>, what an app registers to
+    /// close a third-party popup on back): consumes back while the popup is open, closing it — and
+    /// stays out of the way otherwise. Registered when the harness first opens rather than at
+    /// startup (see <see cref="AppBackHooks"/>), and before its scaffold looks for app hooks.
     /// </summary>
-    public static bool OnBackPressed()
+    public static void EnsureBackHook() => AppBackHooks.Register(nameof(ForeignPopup), OnBackPressed);
+
+    private static bool OnBackPressed()
     {
         var handled = IsOpen;
 
@@ -353,6 +357,7 @@ public class ForeignPopupScaffold : Scaffold
 {
     public ForeignPopupScaffold()
     {
+        ForeignPopup.EnsureBackHook();
         ForeignPopup.Close();
         ForeignPopupProbe.Instance.Reset();
 

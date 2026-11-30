@@ -31,6 +31,11 @@ activated in DEBUG builds in `MauiProgram.cs`, per-platform ports: Android **922
   red `ResetButton` overlay (see `TestPageDecorator` in `MainPage.cs`) which returns to `MainPage`.
   `NaluApp.ResetAsync` relies on it — do NOT reuse the `ResetButton` / `TestPageRoot` AutomationIds.
 - Give every element a test needs a unique `AutomationId`.
+- Do NOT register `AndroidLifecycle.OnBackPressed` hooks in `MauiProgram.cs`: a Scaffold keeps
+  claiming system back at root pages for as long as the app has one, so a startup hook makes the
+  hook-free behavior (root pages leave back to the platform — `ScaffoldRootBackChromeTests`)
+  unreachable. A harness that needs a hook adds it when it opens (`AppBackHooks.Register` in
+  `Tests/ScaffoldRootBackTests.cs`); hooks cannot be removed, so tests needing none restart the app.
 
 ### Dev loop: writing and verifying a test autonomously
 

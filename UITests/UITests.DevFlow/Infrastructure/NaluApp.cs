@@ -1359,6 +1359,58 @@ public sealed class NaluApp : IAsyncLifetime
     }
 
     /// <summary>
+    /// The callback Android would hand a back press to in the TestApp's window right now, as the
+    /// window's own dispatcher reports it (<c>dumpsys activity top</c>). With nothing registered
+    /// by the app this is the activity's built-in one (<c>android.app.Activity…</c>) — the only
+    /// state in which the system plays its back-to-home preview; as soon as anything in the app
+    /// has an enabled <c>OnBackPressedCallback</c> it is AndroidX's instead. Null where the
+    /// platform does not print that section (or the app has no window).
+    /// </summary>
+    public async Task<string?> GetAndroidTopBackCallbackAsync()
+    {
+        var dump = await RunAdbAsync("shell", "dumpsys", "activity", "top").ConfigureAwait(false);
+        var start = dump.IndexOf($"ACTIVITY {_testAppId}/", StringComparison.Ordinal);
+
+        if (start < 0)
+        {
+            return null;
+        }
+
+        // The dump lists the top activity of EVERY task: stop at the next one.
+        var end = dump.IndexOf("\nTASK ", start, StringComparison.Ordinal);
+        var section = end < 0 ? dump[start..] : dump[start..end];
+        var match = System.Text.RegularExpressions.Regex.Match(section, @"WindowOnBackDispatcher:\s*Top Callback:\s*(\S+)");
+
+        return match.Success ? match.Groups[1].Value : null;
+    }
+
+    /// <summary>Whether the TestApp's activity is the one Android has resumed on top.</summary>
+    public async Task<bool> IsAndroidAppInForegroundAsync()
+    {
+        var activities = await RunAdbAsync("shell", "dumpsys", "activity", "activities").ConfigureAwait(false);
+
+        return activities.Split('\n').Any(line => line.Contains("topResumedActivity", StringComparison.Ordinal)
+                                                  && line.Contains($"{_testAppId}/", StringComparison.Ordinal));
+    }
+
+    /// <summary>Waits until something else than the TestApp is resumed on top (it was sent to the background).</summary>
+    public async Task WaitForAndroidAppBackgroundedAsync(TimeSpan? timeout = null)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(10);
+
+        while (await IsAndroidAppInForegroundAsync().ConfigureAwait(false))
+        {
+            if (stopwatch.Elapsed > effectiveTimeout)
+            {
+                throw new TimeoutException($"The app was still in the foreground after {effectiveTimeout.TotalSeconds:0.#}s.");
+            }
+
+            await Task.Delay(_pollInterval).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Performs a SLOW committed predictive-back edge scrub (Android, gesture navigation) via
     /// discrete adb motion events. A plain 'input swipe' commits as a canned fling (and can even
     /// dispatch a second back); the stepped scrub is what exercises the peek-mount path.

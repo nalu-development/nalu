@@ -97,8 +97,10 @@ proportional to how covered it still is, lifting as the top page departs. Side-b
   the pop under the finger, **including shared-element flights**: matching
   `Scaffold.TransitionName` pairs fly between the two pages driven by the gesture, complete
   with the settle on commit, and reverse home on cancel. Committing hands off to the engine
-  pop (guards honored, `enableOnBackInvokedCallback` required, root pages defer to the native
-  back-to-home preview).
+  pop (guards honored, `enableOnBackInvokedCallback` required). At a root page with nothing
+  open the Scaffold claims no back at all, so the system plays its own back-to-home preview —
+  unless the app registered `OnBackPressed` delegates, see
+  [Android back interop](#android-back-interop).
 
 Neither gesture engages while one of the Scaffold's own overlays is open (popup, bottom sheet,
 flyout, tab bar panel): back belongs to the overlay there, and one that opens under a finger
@@ -133,6 +135,12 @@ windows included) switches to the new back dispatch and stops receiving the lega
   re-dispatched below, exactly like MAUI's own handling.
   The one press that skips the delegates is a predictive-back scrub the user completed: by then
   the page is most of the way out, and that press is the pop it previewed.
+  Those delegates have a price at root pages: to be able to call them the Scaffold has to keep
+  claiming back there too, and a claimed back gets no system back-to-home preview (the app
+  still leaves on back, the preview just does not play). An app that registers none keeps the
+  preview — the delegate .NET MAUI itself adds to every app does not count. The same price is
+  charged by anything else that keeps a back callback enabled on the activity, such as the SDKs
+  of the next point.
 - **SDKs that capture back with a permanently-enabled callback** (typically analytics/
   guide SDKs): a callback that is always enabled and only overrides `HandleOnBackPressed`
   breaks the predictive scrub for the whole app when it happens to sit topmost — so the
@@ -178,7 +186,9 @@ windows included) switches to the new back dispatch and stops receiving the lega
 
   The delegate is needed even when the library closes its popups on back by itself: it usually
   does so from a callback registered once on the activity's dispatcher, which ends up *below*
-  the Scaffold's (see the first point) and never hears a press the Scaffold consumed.
+  the Scaffold's (see the first point) and never hears a press the Scaffold consumed. (That
+  delegate is an app delegate like any other: it trades away the back-to-home preview at root
+  pages, as described above.)
 - **Third-party popups hosted in their own window** (some vendors present popups as separate
   focusable windows): while such a popup is focused, the system delivers back to *that*
   window — if the vendor never registered an `OnBackInvokedCallback` there, back does nothing.

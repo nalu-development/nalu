@@ -9,17 +9,44 @@ public partial class Scaffold
 {
     private ScaffoldBackCallback? _backCallback;
     private bool _backCallbackRegistered;
-    private bool? _hasBackPressedDelegates;
+    private bool? _hasAppBackPressedDelegates;
     private bool _pumpingBackDelegates;
 
     /// <summary>
-    /// Whether the app registered <see cref="AndroidLifecycle.OnBackPressed"/> lifecycle
-    /// delegates (popup frameworks and other libraries hook back this way). Cached: the
-    /// lifecycle registry is fixed at builder time.
+    /// Whether the APP registered <see cref="AndroidLifecycle.OnBackPressed"/> lifecycle
+    /// delegates (popup frameworks and other libraries hook back this way). Read once: apps
+    /// register them at builder time.
     /// </summary>
-    private bool HasBackPressedLifecycleDelegates
-        => _hasBackPressedDelegates ??=
-            IPlatformApplication.Current?.Services?.GetService<ILifecycleEventService>()?.ContainsEvent(nameof(AndroidLifecycle.OnBackPressed)) ?? false;
+    /// <remarks>
+    /// "The app" excludes .NET MAUI: it registers a delegate of its own in EVERY app (the one that
+    /// forwards the press to the window, see <see cref="OnBackButtonPressed"/>), so "is anything
+    /// registered" is always true and says nothing. That delegate is told apart by where it is
+    /// declared — MAUI's core assembly, the one the lifecycle service itself lives in. It has
+    /// nothing to do at a root page, where the window hands the press to this scaffold and the
+    /// scaffold has nothing to pop.
+    /// </remarks>
+    private bool HasAppBackPressedLifecycleDelegates
+        => _hasAppBackPressedDelegates ??= FindAppBackPressedLifecycleDelegate();
+
+    private static bool FindAppBackPressedLifecycleDelegate()
+    {
+        if (IPlatformApplication.Current?.Services?.GetService<ILifecycleEventService>() is not { } lifecycle)
+        {
+            return false;
+        }
+
+        var maui = typeof(ILifecycleEventService).Assembly;
+
+        foreach (var del in lifecycle.GetEventDelegates<AndroidLifecycle.OnBackPressed>(nameof(AndroidLifecycle.OnBackPressed)))
+        {
+            if (del.Method.Module.Assembly != maui)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Gives the app's <see cref="AndroidLifecycle.OnBackPressed"/> delegates the same
@@ -127,9 +154,10 @@ public partial class Scaffold
 
     /// <summary>
     /// Re-evaluates whether the scaffold consumes system back: only while the current stack has
-    /// pushed pages or an overlay is presented. At a root page the callback stays disabled so the
-    /// platform default applies — the app backgrounds with the native predictive back-to-home
-    /// preview intact, and back events flow to whatever other callbacks the app registered.
+    /// pushed pages, an overlay is presented, or the app has back delegates to be served. At a
+    /// root page with none of those the callback stays disabled so the platform default applies —
+    /// the app backgrounds with the native predictive back-to-home preview intact, and back
+    /// events flow to whatever other callbacks the app registered.
     /// </summary>
     internal void UpdateBackCallbackEnabled()
     {
@@ -140,10 +168,12 @@ public partial class Scaffold
 
         var wasEnabled = _backCallback.Enabled;
 
-        // Delegates keep the callback enabled even at rest: they must receive every back press
-        // (that is the .NET MAUI activity contract), at the cost of the native back-to-home
-        // preview — the exact trade MAUI itself makes when those delegates are registered.
-        var enabled = HasPushedPages() || Presenter is { HasOverlay: true } || HasBackPressedLifecycleDelegates;
+        // The app's delegates keep the callback enabled even at rest: the scaffold is the only one
+        // calling them (see InvokeBackPressedLifecycleDelegates), and what they are for — a popup
+        // the scaffold cannot see, say — is as likely to be up over a root page as over any other.
+        // The price is the native back-to-home preview, so it is paid for the APP's delegates
+        // only: MAUI's built-in one must not count, or no root page would ever get the preview.
+        var enabled = HasPushedPages() || Presenter is { HasOverlay: true } || HasAppBackPressedLifecycleDelegates;
         _backCallback.Enabled = enabled;
 
         // Overlay presentations reach this WITHOUT a sync: the moment we start consuming back
@@ -235,7 +265,7 @@ public partial class Scaffold
             return;
         }
 
-        // Enabled solely because lifecycle delegates exist (root page, nothing of ours to
+        // Enabled solely because the app has lifecycle delegates (root page, nothing of ours to
         // consume) and no delegate handled it: mirror MauiAppCompatActivity.HandleBackNavigation
         // — re-dispatch with our callback disabled so the chain below us (other callbacks, the
         // activity default) runs and the app backgrounds.
