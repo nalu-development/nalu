@@ -10,6 +10,7 @@ public partial class Scaffold
     private ScaffoldBackCallback? _backCallback;
     private bool _backCallbackRegistered;
     private bool? _hasBackPressedDelegates;
+    private bool _pumpingBackDelegates;
 
     /// <summary>
     /// Whether the app registered <see cref="AndroidLifecycle.OnBackPressed"/> lifecycle
@@ -45,9 +46,22 @@ public partial class Scaffold
 
         var handled = false;
 
-        foreach (var del in lifecycle.GetEventDelegates<AndroidLifecycle.OnBackPressed>(nameof(AndroidLifecycle.OnBackPressed)))
+        // One of these delegates is MAUI's own (every MAUI app has it): it forwards the press to
+        // the window, which hands it to this very page — see OnBackButtonPressed. That channel
+        // stands down for the span of the pump, so "handled" only ever means that somebody ELSE
+        // consumed the press; what the scaffold does about it is decided after, by the caller.
+        _pumpingBackDelegates = true;
+
+        try
         {
-            handled = del(_backCallback.Activity) || handled;
+            foreach (var del in lifecycle.GetEventDelegates<AndroidLifecycle.OnBackPressed>(nameof(AndroidLifecycle.OnBackPressed)))
+            {
+                handled = del(_backCallback.Activity) || handled;
+            }
+        }
+        finally
+        {
+            _pumpingBackDelegates = false;
         }
 
         return handled;
@@ -172,14 +186,15 @@ public partial class Scaffold
     {
         // A predictive-back preview in flight is a page-back the user ALREADY committed to with
         // the gesture — it takes priority over every other concern, and deliberately does NOT
-        // consult the lifecycle delegates below. Those delegates model the MAUI "first chance to
-        // intercept back" contract, but a predictive preview only ever exists for an unguarded
-        // page (ILeavingGuard pages never preview) with no Nalu overlay open (StartBackPreview
-        // bails on HasOverlay), and a foreign popup would own its own focused window — so there
-        // is nothing here for a delegate to veto, and letting one (e.g. an analytics SDK that
-        // returns handled) cancel the settle would snap the committed page back instead of
-        // completing the exit. The preview settles forward and dispatches the pop through the
-        // engine with a handoff (the sync adopts the settled state).
+        // consult the lifecycle delegates below: by the time the system reports the commit the
+        // page is most of the way out, and a delegate consuming the press there could only snap
+        // it back. Nothing should need to. A preview only ever starts for an unguarded page
+        // (ILeavingGuard pages never preview), with no Nalu overlay open (StartBackPreview bails
+        // on HasOverlay) and with IsInteractiveBackEnabled on — the switch an app turns off while
+        // a popup the scaffold cannot see is open (another library's, living in this very
+        // window), precisely so that the press takes the path below instead. The preview settles
+        // forward and dispatches the pop through the engine with a handoff (the sync adopts the
+        // settled state).
         if (Presenter is ScaffoldPresenter { HasBackPreview: true } previewPresenter)
         {
             Dispatcher.Dispatch(() => previewPresenter.CommitBackPreviewAsync().FireAndForget(Handler));
@@ -187,10 +202,10 @@ public partial class Scaffold
             return;
         }
 
-        // No preview (button/key back, or a guarded page): the app's OnBackPressed lifecycle
-        // delegates get the FIRST chance, exactly as they do under MAUI's own activity handling —
-        // a popup framework that consumes here (e.g. closing its topmost popup) wins over every
-        // Scaffold concern.
+        // No preview (button/key back, a guarded page, or a gesture the preview was held back
+        // for): the app's OnBackPressed lifecycle delegates get the FIRST chance — a popup
+        // framework that consumes here (e.g. closing its topmost popup) wins over every Scaffold
+        // concern, the page under it included.
         if (InvokeBackPressedLifecycleDelegates())
         {
             return;

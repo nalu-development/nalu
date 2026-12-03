@@ -100,6 +100,20 @@ proportional to how covered it still is, lifting as the top page departs. Side-b
   pop (guards honored, `enableOnBackInvokedCallback` required, root pages defer to the native
   back-to-home preview).
 
+Neither gesture engages while one of the Scaffold's own overlays is open (popup, bottom sheet,
+flyout, tab bar panel): back belongs to the overlay there, and one that opens under a finger
+already scrubbing sends the page back to rest. For anything the Scaffold cannot see — typically
+a popup presented by another library — say so yourself with `IsInteractiveBackEnabled`:
+
+```csharp
+scaffold.IsInteractiveBackEnabled = false; // while the foreign popup is up
+scaffold.IsInteractiveBackEnabled = true;  // once it is gone
+```
+
+It holds back the *scrub*, not back itself: on iOS the edge swipe simply does not engage, on
+Android the gesture completes without a preview and then counts as a plain back press — see
+[Android back interop](#android-back-interop) for who gets to handle it.
+
 ## Android back interop
 
 Predictive back requires `android:enableOnBackInvokedCallback="true"` in the manifest — and
@@ -113,16 +127,19 @@ windows included) switches to the new back dispatch and stops receiving the lega
   `Started`/`Progressed` defaults — pages still pop, but the scrub silently never runs.
 - **`AndroidLifecycle.OnBackPressed` delegates keep working.** MAUI's activity gives those
   delegates the first chance at every back press, but its own callback is permanently disabled
-  for non-Shell window content — so the Scaffold pumps the event itself: delegates run first
-  (a consumer wins over every Scaffold concern), and when nothing at all consumes, the press is
+  for non-Shell window content — so the Scaffold pumps the event itself: delegates run first,
+  and one that returns `true` wins over every Scaffold concern — no overlay is dismissed, no
+  page is popped, no leaving guard is consulted. When nothing at all consumes, the press is
   re-dispatched below, exactly like MAUI's own handling.
+  The one press that skips the delegates is a predictive-back scrub the user completed: by then
+  the page is most of the way out, and that press is the pop it previewed.
 - **SDKs that capture back with a permanently-enabled callback** (typically analytics/
   guide SDKs): a callback that is always enabled and only overrides `HandleOnBackPressed`
   breaks the predictive scrub for the whole app when it happens to sit topmost — so the
   Scaffold deliberately stays above it, and such an SDK then only receives the presses
-  nothing else consumes. To keep feeding it every back press, bridge it from the app with an
-  observing delegate — the Scaffold invokes these first, on every press, including the ones
-  that pop pages:
+  nothing else consumes. To keep feeding it back presses, bridge it from the app with an
+  observing delegate — the Scaffold invokes these first, including on the presses that pop
+  pages (a completed predictive-back scrub aside, as noted above):
 
   ```csharp
   builder.ConfigureLifecycleEvents(events => events.AddAndroid(android =>
@@ -133,6 +150,35 @@ windows included) switches to the new back dispatch and stops receiving the lega
       })));
   ```
 
+- **Third-party popups living in the activity's own window** (a view laid over the page,
+  rather than a window of its own): the Scaffold cannot tell such a popup is there, so on its
+  own it treats back as a page-back — the gesture scrubs the page away from under the popup.
+  Hand back to the popup from the app, in two moves: turn `IsInteractiveBackEnabled` off while
+  the popup is up, and close it from an `OnBackPressed` delegate that returns `true`.
+
+  ```csharp
+  // 1. No back scrub while a popup is up — wire this to your popup library's notifications.
+  void OnPopupStackChanged(int openPopups)
+      => scaffold.IsInteractiveBackEnabled = openPopups == 0;
+
+  // 2. Back closes the popup, and only the popup (`popups` stands for your library's service).
+  builder.ConfigureLifecycleEvents(events => events.AddAndroid(android =>
+      android.OnBackPressed(activity =>
+      {
+          if (!popups.HasOpenPopup)
+          {
+              return false;
+          }
+
+          popups.CloseTopmost();
+
+          return true; // consumed: the page under the popup stays
+      })));
+  ```
+
+  The delegate is needed even when the library closes its popups on back by itself: it usually
+  does so from a callback registered once on the activity's dispatcher, which ends up *below*
+  the Scaffold's (see the first point) and never hears a press the Scaffold consumed.
 - **Third-party popups hosted in their own window** (some vendors present popups as separate
   focusable windows): while such a popup is focused, the system delivers back to *that*
   window — if the vendor never registered an `OnBackInvokedCallback` there, back does nothing.

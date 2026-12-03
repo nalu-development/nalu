@@ -5,6 +5,9 @@ using SkiaSharp.Views.Maui.Controls.Hosting;
 #if DEBUG
 using Microsoft.Extensions.Logging;
 #endif
+#if ANDROID
+using Microsoft.Maui.LifecycleEvents;
+#endif
 #if DEBUG && (ANDROID || IOS || MACCATALYST || WINDOWS)
 // The DevFlow agent package has no plain-net10.0 lib: platform heads only.
 using Microsoft.Maui.DevFlow.Agent;
@@ -82,6 +85,13 @@ public static class MauiProgram
         // Receives background HTTP responses whose originating request no longer exists
         // (app relaunched): displayed by the manual "Background Http Tests" page.
         builder.Services.AddSingleton<INSUrlBackgroundSessionLostMessageHandler, Tests.BackgroundHttpLostMessageHandler>();
+#endif
+
+#if ANDROID
+        // The app-side back hook of the "Scaffold Foreign Popup Tests" harness: what an app
+        // registers to close a third-party popup on back. Inert (returns false) unless that
+        // harness has its popup open.
+        builder.ConfigureLifecycleEvents(events => events.AddAndroid(android => android.OnBackPressed(_ => Tests.ForeignPopup.OnBackPressed())));
 #endif
 
 #if DEBUG

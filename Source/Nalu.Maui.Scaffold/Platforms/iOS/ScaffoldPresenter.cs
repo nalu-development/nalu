@@ -185,13 +185,8 @@ internal sealed class ScaffoldPresenter(Scaffold scaffold) : IScaffoldPresenter,
         controller.OverlayOwnsKeyboard ??= () => KeyboardOwner is not null;
 
         // A navigation arriving while a finger is still scrubbing (programmatic push, tab
-        // selection) invalidates the preview: cancel the recognizer — its Cancelled callback
-        // reverses the session and unmounts the peek before we proceed.
-        if (_interactivePop is not null && _popHandoff is null && _edgeGesture is { } gesture)
-        {
-            gesture.Enabled = false;
-            gesture.Enabled = true;
-        }
+        // selection) invalidates the preview.
+        CancelInteractiveBack();
 
         _syncInFlight = true;
 
@@ -332,12 +327,26 @@ internal sealed class ScaffoldPresenter(Scaffold scaffold) : IScaffoldPresenter,
         controller.ContentContainer.AddGestureRecognizer(recognizer);
     }
 
+    /// <summary>
+    /// Cancels the recognizer under a finger still scrubbing: its Cancelled callback reverses the
+    /// session and unmounts the peek. A pop already handed to the engine is left alone.
+    /// </summary>
+    public void CancelInteractiveBack()
+    {
+        if (_interactivePop is not null && _popHandoff is null && _edgeGesture is { } gesture)
+        {
+            gesture.Enabled = false;
+            gesture.Enabled = true;
+        }
+    }
+
     private bool CanBeginInteractivePop()
     {
         // Same rule as the Android predictive-back preview: no interactive scrub over a stack in motion.
         var canBegin = !_syncInFlight
                        && !scaffold.IsNavigationInFlight
                        && !HasOverlay
+                       && scaffold.IsInteractiveBackEnabled
                        && _interactivePop is null
                        && _popHandoff is null
                        && _currentController?.View is not null;
@@ -1363,6 +1372,10 @@ internal sealed class ScaffoldPresenter(Scaffold scaffold) : IScaffoldPresenter,
         };
 
         _overlays.Add(entry);
+
+        // Back belongs to the overlay from here on: an edge swipe still scrubbing under the
+        // finger must not go on to pop the page from under it.
+        CancelInteractiveBack();
 
         // A new sheet/popup takes the keyboard over from the page (or the entry below it), and
         // follows its content's natural size from now on.

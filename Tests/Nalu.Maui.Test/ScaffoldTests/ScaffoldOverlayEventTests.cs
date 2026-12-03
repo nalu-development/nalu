@@ -79,6 +79,11 @@ public class ScaffoldOverlayEventTests
     }
 
     public bool IsOverlayPresented(ScaffoldOverlayRequest request) => _presented.Contains(request);
+
+    public void CancelInteractiveBack() => InteractiveBackCancellations++;
+
+    /// <summary>How many times the scaffold asked for a back gesture in flight to be cancelled.</summary>
+    public int InteractiveBackCancellations { get; private set; }
     }
 
     private readonly StubPresenter _presenter = new();
@@ -122,6 +127,18 @@ public class ScaffoldOverlayEventTests
         _events.Select(e => e.Kind).Should().AllBeEquivalentTo(ScaffoldOverlayKind.BottomSheet);
         _events.Select(e => e.EventType).Should().Equal(ScaffoldOverlayEventType.Presented, ScaffoldOverlayEventType.Closed);
         _events.Should().OnlyContain(e => ReferenceEquals(e.Content, content));
+    }
+
+    [Fact(DisplayName = "IsInteractiveBackEnabled: on by default; turning it off cancels a gesture in flight, turning it on does not")]
+    public void DisablingInteractiveBackCancelsTheGestureInFlight()
+    {
+        _scaffold.IsInteractiveBackEnabled.Should().BeTrue();
+
+        _scaffold.IsInteractiveBackEnabled = false;
+        _presenter.InteractiveBackCancellations.Should().Be(1);
+
+        _scaffold.IsInteractiveBackEnabled = true;
+        _presenter.InteractiveBackCancellations.Should().Be(1);
     }
 
     [Fact(DisplayName = "A failed presentation raises nothing (its cleanup still runs)")]

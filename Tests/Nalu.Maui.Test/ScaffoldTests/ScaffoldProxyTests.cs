@@ -91,6 +91,8 @@ public class ScaffoldProxyTests
 
         public bool IsOverlayPresented(ScaffoldOverlayRequest request) => false;
 
+        public void CancelInteractiveBack() { }
+
         public void ReleasePage(Page page)
         {
         }
