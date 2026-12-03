@@ -1359,6 +1359,81 @@ public sealed class NaluApp : IAsyncLifetime
     }
 
     /// <summary>
+    /// The callback Android would hand a back press to in the TestApp's window right now, as the
+    /// window's own dispatcher reports it (<c>dumpsys activity top</c>). With nothing registered
+    /// by the app this is the activity's built-in one (<c>android.app.Activity…</c>) — the only
+    /// state in which the system plays its back-to-home preview; as soon as anything in the app
+    /// has an enabled <c>OnBackPressedCallback</c> it is AndroidX's instead. Null where the
+    /// platform does not print that section (or the app has no window).
+    /// </summary>
+    public async Task<string?> GetAndroidTopBackCallbackAsync()
+    {
+        var dump = await RunAdbAsync("shell", "dumpsys", "activity", "top").ConfigureAwait(false);
+        var start = dump.IndexOf($"ACTIVITY {_testAppId}/", StringComparison.Ordinal);
+
+        if (start < 0)
+        {
+            return null;
+        }
+
+        // The dump lists the top activity of EVERY task: stop at the next one.
+        var end = dump.IndexOf("\nTASK ", start, StringComparison.Ordinal);
+        var section = end < 0 ? dump[start..] : dump[start..end];
+        var match = System.Text.RegularExpressions.Regex.Match(section, @"WindowOnBackDispatcher:\s*Top Callback:\s*(\S+)");
+
+        return match.Success ? match.Groups[1].Value : null;
+    }
+
+    /// <summary>
+    /// What Android reports as resumed on top (<c>dumpsys activity activities</c>, one line per
+    /// display). Empty when it reports nothing — adb failed, or a transition is in flight — which
+    /// is "cannot tell", never "nothing is on top".
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> GetAndroidTopResumedActivitiesAsync()
+    {
+        var activities = await RunAdbAsync("shell", "dumpsys", "activity", "activities").ConfigureAwait(false);
+
+        return activities.Split('\n').Where(line => line.Contains("topResumedActivity", StringComparison.Ordinal)).ToList();
+    }
+
+    private static bool IsTestApp(string resumedActivity) => resumedActivity.Contains($"{_testAppId}/", StringComparison.Ordinal);
+
+    /// <summary>Whether the TestApp's activity is the one Android has resumed on top.</summary>
+    public async Task<bool> IsAndroidAppInForegroundAsync()
+        => (await GetAndroidTopResumedActivitiesAsync().ConfigureAwait(false)).Any(IsTestApp);
+
+    /// <summary>
+    /// Waits until something else than the TestApp is resumed on top (it was sent to the
+    /// background). Needs to SEE that other activity: a dump that names none does not count.
+    /// </summary>
+    public async Task WaitForAndroidAppBackgroundedAsync(TimeSpan? timeout = null)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(10);
+
+        while (true)
+        {
+            var resumed = await GetAndroidTopResumedActivitiesAsync().ConfigureAwait(false);
+
+            if (resumed.Count > 0 && !resumed.Any(IsTestApp))
+            {
+                return;
+            }
+
+            if (stopwatch.Elapsed > effectiveTimeout)
+            {
+                throw new TimeoutException(
+                    resumed.Count == 0
+                        ? $"Android reported no resumed activity for {effectiveTimeout.TotalSeconds:0.#}s (is adb reaching the device?)."
+                        : $"The app was still in the foreground after {effectiveTimeout.TotalSeconds:0.#}s."
+                );
+            }
+
+            await Task.Delay(_pollInterval).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Performs a SLOW committed predictive-back edge scrub (Android, gesture navigation) via
     /// discrete adb motion events. A plain 'input swipe' commits as a canned fling (and can even
     /// dispatch a second back); the stepped scrub is what exercises the peek-mount path.
@@ -1785,9 +1860,18 @@ public sealed class NaluApp : IAsyncLifetime
     /// <summary>
     /// Sends the TestApp to the BACKGROUND by foregrounding the Settings app — the honest way to
     /// exercise background URL-session behavior (there is no direct "background it" command).
+    /// On Android: the HOME key, which stops the activity without finishing it.
     /// </summary>
     public async Task BackgroundAppAsync()
     {
+        if ((await GetPlatformAsync().ConfigureAwait(false)).Contains("android", StringComparison.OrdinalIgnoreCase))
+        {
+            await RunAdbAsync("shell", "input", "keyevent", "KEYCODE_HOME").ConfigureAwait(false);
+            await WaitForAndroidAppBackgroundedAsync().ConfigureAwait(false);
+
+            return;
+        }
+
         if (await IsPhysicalIosDeviceAsync().ConfigureAwait(false))
         {
             await RunProcessAsync("xcrun", $"devicectl device process launch --device {await GetDeviceCtlIdAsync().ConfigureAwait(false)} {_settingsAppId}").ConfigureAwait(false);
@@ -1801,9 +1885,34 @@ public sealed class NaluApp : IAsyncLifetime
     /// <summary>
     /// Brings the TestApp back to the FOREGROUND (launch activates an already-running app on
     /// both simctl and devicectl) and waits until the agent answers with a rendered window.
+    /// On Android: the launcher intent, which brings the stopped task back to the front.
     /// </summary>
     public async Task ForegroundAppAsync(TimeSpan? timeout = null)
     {
+        if ((await GetPlatformAsync().ConfigureAwait(false)).Contains("android", StringComparison.OrdinalIgnoreCase))
+        {
+            await RunAdbAsync("shell", "monkey", "-p", _testAppId, "-c", "android.intent.category.LAUNCHER", "1").ConfigureAwait(false);
+
+            // The agent answers from a stopped activity too, and its tree still has sizes: only
+            // Android can say the activity is resumed on top again.
+            var stopwatch = Stopwatch.StartNew();
+            var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(10);
+
+            while (!await IsAndroidAppInForegroundAsync().ConfigureAwait(false))
+            {
+                if (stopwatch.Elapsed > effectiveTimeout)
+                {
+                    throw new TimeoutException($"The app did not come back to the foreground within {effectiveTimeout.TotalSeconds:0.#}s.");
+                }
+
+                await Task.Delay(_pollInterval).ConfigureAwait(false);
+            }
+
+            await WaitForAgentReadyAsync(timeout).ConfigureAwait(false);
+
+            return;
+        }
+
         if (await IsPhysicalIosDeviceAsync().ConfigureAwait(false))
         {
             await RunProcessAsync("xcrun", $"devicectl device process launch --device {await GetDeviceCtlIdAsync().ConfigureAwait(false)} {_testAppId}").ConfigureAwait(false);

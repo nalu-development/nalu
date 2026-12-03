@@ -152,10 +152,14 @@ internal static class ForeignPopup
     }
 
     /// <summary>
-    /// The app-side back hook (<c>AndroidLifecycle.OnBackPressed</c>, registered in MauiProgram):
-    /// consumes back while the popup is open, closing it — and stays out of the way otherwise.
+    /// The app-side back hook (<c>AndroidLifecycle.OnBackPressed</c>, what an app registers to
+    /// close a third-party popup on back): consumes back while the popup is open, closing it — and
+    /// stays out of the way otherwise. Registered when the harness first opens rather than at
+    /// startup (see <see cref="AppBackHooks"/>), and before its scaffold looks for app hooks.
     /// </summary>
-    public static bool OnBackPressed()
+    public static void EnsureBackHook() => AppBackHooks.Register(nameof(ForeignPopup), OnBackPressed);
+
+    private static bool OnBackPressed()
     {
         var handled = IsOpen;
 
@@ -299,6 +303,11 @@ public class ForeignPopupHomePage : ContentPage
         BindingContext = model;
         Title = "ForeignHome";
 
+        // The popup over a ROOT page: nothing of the scaffold's to pop there, so the app's hook is
+        // the only thing standing between a back press and the app leaving.
+        var open = new Button { Text = "Open foreign popup", AutomationId = "ForeignHomeOpenPopup", FontSize = 11 };
+        open.Clicked += (_, _) => ForeignPopup.Open();
+
         Content = new VerticalStackLayout
         {
             Spacing = 8,
@@ -308,6 +317,7 @@ public class ForeignPopupHomePage : ContentPage
                 new Label { Text = "ForeignPopupHomePage", AutomationId = "ForeignPopupHomePage", FontSize = 22, FontAttributes = FontAttributes.Bold },
                 NavPageFactory.MakeButton("Push detail", "ForeignPushDetail", model.PushDetail),
                 NavPageFactory.MakeButton("Push guarded detail", "ForeignPushGuardedDetail", model.PushGuardedDetail),
+                open,
                 ForeignPopupPageFactory.ProbeLabel("ForeignHomePopupState", nameof(ForeignPopupProbe.PopupState)),
                 ForeignPopupPageFactory.ProbeLabel("ForeignHomeHookState", nameof(ForeignPopupProbe.HookState)),
                 ForeignPopupPageFactory.ProbeLabel("ForeignHomeGuardState", nameof(ForeignPopupProbe.GuardState)),
@@ -353,6 +363,7 @@ public class ForeignPopupScaffold : Scaffold
 {
     public ForeignPopupScaffold()
     {
+        ForeignPopup.EnsureBackHook();
         ForeignPopup.Close();
         ForeignPopupProbe.Instance.Reset();
 
