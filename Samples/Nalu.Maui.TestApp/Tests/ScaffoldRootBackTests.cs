@@ -65,6 +65,8 @@ internal sealed partial class RootBackProbe : ObservableObject
 
     private int _hookCalls;
     private int _hookConsumed;
+    private int _overrideCalls;
+    private int _overrideConsumed;
 
     [ObservableProperty]
     private string _callbackState = "callbacks:unknown";
@@ -78,11 +80,37 @@ internal sealed partial class RootBackProbe : ObservableObject
     [ObservableProperty]
     private string _popupState = "scaffoldpopup:idle";
 
+    [ObservableProperty]
+    private string _overrideState = "override:calls=0,consumed=0";
+
     /// <summary>
-    /// Makes the harness's hook consume the NEXT back press it sees — once, and only while this
-    /// harness is what the app shows: the hook outlives it, in an app full of other back tests.
+    /// Makes whichever of the harness's interceptors sees the NEXT back press first consume it —
+    /// once. The hook only does so while this harness is what the app shows: it outlives the
+    /// harness, in an app full of other back tests.
     /// </summary>
     public bool ConsumeNextBack { get; set; }
+
+    /// <summary>
+    /// The other way an app intercepts back: <see cref="RootBackOverrideScaffold"/>'s override of
+    /// <c>OnBackButtonPressed</c>. Watches every press that reaches it, consumes the one it was
+    /// armed for.
+    /// </summary>
+    public bool OnScaffoldBackButtonPressed()
+    {
+        var consume = ConsumeNextBack;
+
+        _overrideCalls++;
+
+        if (consume)
+        {
+            ConsumeNextBack = false;
+            _overrideConsumed++;
+        }
+
+        OverrideState = $"override:calls={_overrideCalls},consumed={_overrideConsumed}";
+
+        return consume;
+    }
 
     /// <summary>The harness's back hook: watches every press, consumes the one it was armed for.</summary>
     public bool OnBackPressed()
@@ -122,8 +150,11 @@ internal sealed partial class RootBackProbe : ObservableObject
     {
         _hookCalls = 0;
         _hookConsumed = 0;
+        _overrideCalls = 0;
+        _overrideConsumed = 0;
         ConsumeNextBack = false;
         HookState = "hook:calls=0,consumed=0";
+        OverrideState = "override:calls=0,consumed=0";
         PopupState = "scaffoldpopup:idle";
         CallbackState = "callbacks:unknown";
         Refresh();
@@ -164,7 +195,7 @@ public class RootBackHomePage : ContentPage
             RootBackProbe.Instance.Refresh();
         };
 
-        var consumeNext = new Button { Text = "Hook consumes next back", AutomationId = "RootBackConsumeNext", FontSize = 11 };
+        var consumeNext = new Button { Text = "Consume next back", AutomationId = "RootBackConsumeNext", FontSize = 11 };
         consumeNext.Clicked += (_, _) => RootBackProbe.Instance.ConsumeNextBack = true;
 
         Content = new VerticalStackLayout
@@ -182,6 +213,7 @@ public class RootBackHomePage : ContentPage
                 ProbeLabel("RootBackDelegateState", nameof(RootBackProbe.DelegateState)),
                 ProbeLabel("RootBackHookState", nameof(RootBackProbe.HookState)),
                 ProbeLabel("RootBackPopupState", nameof(RootBackProbe.PopupState)),
+                ProbeLabel("RootBackOverrideState", nameof(RootBackProbe.OverrideState)),
                 Exit("RootBackHomeExit")
             }
         };
@@ -285,4 +317,18 @@ public class RootBackScaffold : Scaffold
             }
         };
     }
+}
+
+/// <summary>
+/// The same harness on a Scaffold whose own type intercepts back, the way an app does to ask
+/// "leave the app?" at a root page: an override of <c>OnBackButtonPressed</c>. It registers no
+/// back hook, yet it is owed the press at root pages all the same — the Scaffold has to keep
+/// claiming back there for the override to be reached at all.
+/// </summary>
+[UsedImplicitly]
+[TestPage("Scaffold Root Back Override Tests")]
+public class RootBackOverrideScaffold : RootBackScaffold
+{
+    protected override bool OnBackButtonPressed()
+        => RootBackProbe.Instance.OnScaffoldBackButtonPressed() || base.OnBackButtonPressed();
 }

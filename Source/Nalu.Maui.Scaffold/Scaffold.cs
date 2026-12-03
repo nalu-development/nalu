@@ -1668,6 +1668,14 @@ public partial class Scaffold : Page, IPageContainer<Page>, IDisposable
     /// drivers, platforms without dispatcher-based back) into the navigation engine, matching
     /// the behavior of the Android dispatcher callback. Guards and lifecycle always run.
     /// </summary>
+    /// <remarks>
+    /// On Android an override also sees a system back press before the scaffold acts on it, root
+    /// pages included (a predictive-back scrub the user completed aside: that press is the pop it
+    /// previewed): return <see langword="true"/> to consume the press, call the base otherwise.
+    /// A scaffold whose type overrides this keeps claiming back at root pages to be able to do
+    /// that, so the system's back-to-home preview does not play there — the same trade an
+    /// <c>AndroidLifecycle.OnBackPressed</c> delegate makes.
+    /// </remarks>
     /// <returns>True when a pop was dispatched.</returns>
     protected override bool OnBackButtonPressed()
     {

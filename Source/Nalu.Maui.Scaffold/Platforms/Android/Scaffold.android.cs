@@ -10,6 +10,7 @@ public partial class Scaffold
     private ScaffoldBackCallback? _backCallback;
     private bool _backCallbackRegistered;
     private bool? _hasAppBackPressedDelegates;
+    private bool? _overridesBackButtonPressed;
     private bool _pumpingBackDelegates;
 
     /// <summary>
@@ -23,10 +24,24 @@ public partial class Scaffold
     /// registered" is always true and says nothing. That delegate is told apart by where it is
     /// declared — MAUI's core assembly, the one the lifecycle service itself lives in. It has
     /// nothing to do at a root page, where the window hands the press to this scaffold and the
-    /// scaffold has nothing to pop.
+    /// scaffold has nothing to pop — unless the app took that method over, see
+    /// <see cref="OverridesBackButtonPressed"/>.
     /// </remarks>
     private bool HasAppBackPressedLifecycleDelegates
         => _hasAppBackPressedDelegates ??= FindAppBackPressedLifecycleDelegate();
+
+    /// <summary>
+    /// Whether this scaffold's own type overrides <see cref="OnBackButtonPressed"/>: the app
+    /// intercepting back on the scaffold itself — an exit confirmation at a root page, say. That
+    /// override is only ever reached through MAUI's delegate, which only this scaffold's callback
+    /// pumps: like an app delegate, it is owed the press at root pages too.
+    /// </summary>
+    /// <remarks>
+    /// Asked of a delegate rather than of the type: binding one to a virtual method resolves the
+    /// most derived override, with no reflection over a type the trimmer knows nothing about.
+    /// </remarks>
+    private bool OverridesBackButtonPressed
+        => _overridesBackButtonPressed ??= new Func<bool>(OnBackButtonPressed).Method.DeclaringType != typeof(Scaffold);
 
     private static bool FindAppBackPressedLifecycleDelegate()
     {
@@ -154,8 +169,9 @@ public partial class Scaffold
 
     /// <summary>
     /// Re-evaluates whether the scaffold consumes system back: only while the current stack has
-    /// pushed pages, an overlay is presented, or the app has back delegates to be served. At a
-    /// root page with none of those the callback stays disabled so the platform default applies —
+    /// pushed pages, an overlay is presented, or the app has something of its own to be served
+    /// (back delegates, or an override of <see cref="OnBackButtonPressed"/>). At a root page
+    /// with none of those the callback stays disabled so the platform default applies —
     /// the app backgrounds with the native predictive back-to-home preview intact, and back
     /// events flow to whatever other callbacks the app registered.
     /// </summary>
@@ -173,7 +189,12 @@ public partial class Scaffold
         // the scaffold cannot see, say — is as likely to be up over a root page as over any other.
         // The price is the native back-to-home preview, so it is paid for the APP's delegates
         // only: MAUI's built-in one must not count, or no root page would ever get the preview.
-        var enabled = HasPushedPages() || Presenter is { HasOverlay: true } || HasAppBackPressedLifecycleDelegates;
+        // A scaffold subclass overriding OnBackButtonPressed is the app asking for back just the
+        // same, by the other door.
+        var enabled = HasPushedPages()
+                      || Presenter is { HasOverlay: true }
+                      || HasAppBackPressedLifecycleDelegates
+                      || OverridesBackButtonPressed;
         _backCallback.Enabled = enabled;
 
         // Overlay presentations reach this WITHOUT a sync: the moment we start consuming back
@@ -265,10 +286,11 @@ public partial class Scaffold
             return;
         }
 
-        // Enabled solely because the app has lifecycle delegates (root page, nothing of ours to
-        // consume) and no delegate handled it: mirror MauiAppCompatActivity.HandleBackNavigation
-        // — re-dispatch with our callback disabled so the chain below us (other callbacks, the
-        // activity default) runs and the app backgrounds.
+        // Enabled solely because the app asked for back (lifecycle delegates, or an override of
+        // OnBackButtonPressed — root page, nothing of ours to consume) and nothing handled it:
+        // mirror MauiAppCompatActivity.HandleBackNavigation — re-dispatch with our callback
+        // disabled so the chain below us (other callbacks, the activity default) runs and the
+        // app backgrounds.
         if (_backCallback is { Enabled: true } callback)
         {
             callback.Enabled = false;

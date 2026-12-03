@@ -1384,26 +1384,49 @@ public sealed class NaluApp : IAsyncLifetime
         return match.Success ? match.Groups[1].Value : null;
     }
 
-    /// <summary>Whether the TestApp's activity is the one Android has resumed on top.</summary>
-    public async Task<bool> IsAndroidAppInForegroundAsync()
+    /// <summary>
+    /// What Android reports as resumed on top (<c>dumpsys activity activities</c>, one line per
+    /// display). Empty when it reports nothing — adb failed, or a transition is in flight — which
+    /// is "cannot tell", never "nothing is on top".
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> GetAndroidTopResumedActivitiesAsync()
     {
         var activities = await RunAdbAsync("shell", "dumpsys", "activity", "activities").ConfigureAwait(false);
 
-        return activities.Split('\n').Any(line => line.Contains("topResumedActivity", StringComparison.Ordinal)
-                                                  && line.Contains($"{_testAppId}/", StringComparison.Ordinal));
+        return activities.Split('\n').Where(line => line.Contains("topResumedActivity", StringComparison.Ordinal)).ToList();
     }
 
-    /// <summary>Waits until something else than the TestApp is resumed on top (it was sent to the background).</summary>
+    private static bool IsTestApp(string resumedActivity) => resumedActivity.Contains($"{_testAppId}/", StringComparison.Ordinal);
+
+    /// <summary>Whether the TestApp's activity is the one Android has resumed on top.</summary>
+    public async Task<bool> IsAndroidAppInForegroundAsync()
+        => (await GetAndroidTopResumedActivitiesAsync().ConfigureAwait(false)).Any(IsTestApp);
+
+    /// <summary>
+    /// Waits until something else than the TestApp is resumed on top (it was sent to the
+    /// background). Needs to SEE that other activity: a dump that names none does not count.
+    /// </summary>
     public async Task WaitForAndroidAppBackgroundedAsync(TimeSpan? timeout = null)
     {
         var stopwatch = Stopwatch.StartNew();
         var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(10);
 
-        while (await IsAndroidAppInForegroundAsync().ConfigureAwait(false))
+        while (true)
         {
+            var resumed = await GetAndroidTopResumedActivitiesAsync().ConfigureAwait(false);
+
+            if (resumed.Count > 0 && !resumed.Any(IsTestApp))
+            {
+                return;
+            }
+
             if (stopwatch.Elapsed > effectiveTimeout)
             {
-                throw new TimeoutException($"The app was still in the foreground after {effectiveTimeout.TotalSeconds:0.#}s.");
+                throw new TimeoutException(
+                    resumed.Count == 0
+                        ? $"Android reported no resumed activity for {effectiveTimeout.TotalSeconds:0.#}s (is adb reaching the device?)."
+                        : $"The app was still in the foreground after {effectiveTimeout.TotalSeconds:0.#}s."
+                );
             }
 
             await Task.Delay(_pollInterval).ConfigureAwait(false);

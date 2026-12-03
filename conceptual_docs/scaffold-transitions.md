@@ -99,8 +99,8 @@ proportional to how covered it still is, lifting as the top page departs. Side-b
   with the settle on commit, and reverse home on cancel. Committing hands off to the engine
   pop (guards honored, `enableOnBackInvokedCallback` required). At a root page with nothing
   open the Scaffold claims no back at all, so the system plays its own back-to-home preview —
-  unless the app registered `OnBackPressed` delegates, see
-  [Android back interop](#android-back-interop).
+  unless the app asked for back there (`OnBackPressed` delegates, or a Scaffold subclass
+  overriding `OnBackButtonPressed`), see [Android back interop](#android-back-interop).
 
 Neither gesture engages while one of the Scaffold's own overlays is open (popup, bottom sheet,
 flyout, tab bar panel): back belongs to the overlay there, and one that opens under a finger
@@ -127,9 +127,9 @@ windows included) switches to the new back dispatch and stops receiving the lega
   Libraries register permanently-enabled callbacks of their own (analytics SDKs, popup
   frameworks); if one sits above the Scaffold's it swallows the predictive stream in its empty
   `Started`/`Progressed` defaults — pages still pop, but the scrub silently never runs.
-- **`AndroidLifecycle.OnBackPressed` delegates keep working.** MAUI's activity gives those
-  delegates the first chance at every back press, but its own callback is permanently disabled
-  for non-Shell window content — so the Scaffold pumps the event itself: delegates run first,
+- **`AndroidLifecycle.OnBackPressed` delegates keep working.** MAUI's activity only calls those
+  delegates while its own window content can consume back (a Shell, a `NavigationPage`), which
+  is never the case under a Scaffold — so the Scaffold pumps the event itself: delegates run first,
   and one that returns `true` wins over every Scaffold concern — no overlay is dismissed, no
   page is popped, no leaving guard is consulted. When nothing at all consumes, the press is
   re-dispatched below, exactly like MAUI's own handling.
@@ -141,6 +141,9 @@ windows included) switches to the new back dispatch and stops receiving the lega
   preview — the delegate .NET MAUI itself adds to every app does not count. The same price is
   charged by anything else that keeps a back callback enabled on the activity, such as the SDKs
   of the next point.
+  A Scaffold subclass that overrides `OnBackButtonPressed` is served the same way, at the same
+  price: the override sees back at root pages too — return `true` to consume the press (an
+  exit confirmation, say), call the base otherwise.
 - **SDKs that capture back with a permanently-enabled callback** (typically analytics/
   guide SDKs): a callback that is always enabled and only overrides `HandleOnBackPressed`
   breaks the predictive scrub for the whole app when it happens to sit topmost — so the

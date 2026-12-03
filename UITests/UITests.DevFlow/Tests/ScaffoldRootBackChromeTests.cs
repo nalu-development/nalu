@@ -6,9 +6,10 @@ namespace Nalu.Maui.UITests.Tests;
 
 /// <summary>
 /// Who owns Android system back at a ROOT page, against the "Scaffold Root Back Tests" harness.
-/// With nothing of its own to consume (no pushed page, no overlay) and no app back hook to serve,
-/// the Scaffold must not claim back at all: only then does the platform own it, and only then can
-/// the system play its back-to-home preview under the gesture.
+/// With nothing of its own to consume (no pushed page, no overlay) and nothing of the app's to
+/// serve (a back hook, or a Scaffold subclass overriding <c>OnBackButtonPressed</c>), the Scaffold
+/// must not claim back at all: only then does the platform own it, and only then can the system
+/// play its back-to-home preview under the gesture.
 /// </summary>
 /// <remarks>
 /// The witness is the activity's back dispatcher itself ("any enabled callback?" — the condition
@@ -26,6 +27,7 @@ namespace Nalu.Maui.UITests.Tests;
 public class ScaffoldRootBackChromeTests(NaluApp app) : BaseUiTest(app), IAsyncLifetime
 {
     private const string _pageName = "Scaffold Root Back Tests";
+    private const string _overridePageName = "Scaffold Root Back Override Tests";
     private const string _home = "RootBackHomePage";
     private const string _detail = "RootBackDetailPage";
     private const string _callbacks = "RootBackCallbackState";
@@ -60,9 +62,9 @@ public class ScaffoldRootBackChromeTests(NaluApp app) : BaseUiTest(app), IAsyncL
         }
     }
 
-    private async Task OpenHarnessAsync()
+    private async Task OpenHarnessAsync(string pageName = _pageName)
     {
-        await App.OpenTestPageAsync(_pageName);
+        await App.OpenTestPageAsync(pageName);
         await App.WaitForSettledDisplayAsync(_home);
     }
 
@@ -159,5 +161,51 @@ public class ScaffoldRootBackChromeTests(NaluApp app) : BaseUiTest(app), IAsyncL
         await Task.Delay(500, TestContext.Current.CancellationToken);
         (await App.IsAndroidAppInForegroundAsync()).Should().BeTrue("a press the app's hook consumed must not leave the app");
         await App.WaitForSettledDisplayAsync(_home);
+    }
+
+    // ───────────────────────── a Scaffold subclass overriding OnBackButtonPressed ─────────────────────────
+
+    [Fact]
+    public async Task ScaffoldOverridingBackIsServedAtRoot()
+    {
+        SkipUnlessAndroid();
+
+        // The other way an app intercepts back (an exit confirmation, say). The override is only
+        // reached through the scaffold's own callback, so the scaffold must keep claiming back
+        // at root for it — with no hook in the process, the override is the only reason it does.
+        await OpenHarnessAsync(_overridePageName);
+        await App.WaitForTextAsync(_delegates, "appdelegates:0");
+        await App.WaitForTextAsync(_callbacks, "callbacks:enabled");
+
+        // The override takes the press: it must get it, and the app must stay.
+        await App.TapAsync("RootBackConsumeNext");
+        await App.SystemBackAsync();
+
+        await App.WaitForTextAsync("RootBackOverrideState", "override:calls=1,consumed=1");
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        (await App.IsAndroidAppInForegroundAsync()).Should().BeTrue("a press the scaffold's override consumed must not leave the app");
+        await App.WaitForSettledDisplayAsync(_home);
+    }
+
+    [Fact]
+    public async Task BackTheOverrideLetsThroughStillLeavesTheApp()
+    {
+        SkipUnlessAndroid();
+
+        await OpenHarnessAsync(_overridePageName);
+        await App.WaitForTextAsync(_callbacks, "callbacks:enabled");
+
+        // Claimed, offered to the override, declined: the press must still reach the platform.
+        await App.SystemBackAsync();
+
+        try
+        {
+            await App.WaitForAndroidAppBackgroundedAsync();
+        }
+        finally
+        {
+            // Same as BackAtRootLeavesTheApp: a fresh start is the one state later tests can rely on.
+            await App.RestartAppAsync();
+        }
     }
 }
