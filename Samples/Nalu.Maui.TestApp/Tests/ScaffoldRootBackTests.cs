@@ -78,7 +78,7 @@ internal sealed partial class RootBackProbe : ObservableObject
     private string _hookState = "hook:calls=0,consumed=0";
 
     [ObservableProperty]
-    private string _popupState = "scaffoldpopup:idle";
+    private string _overlayState = "overlay:idle";
 
     [ObservableProperty]
     private string _overrideState = "override:calls=0,consumed=0";
@@ -115,7 +115,7 @@ internal sealed partial class RootBackProbe : ObservableObject
     /// <summary>The harness's back hook: watches every press, consumes the one it was armed for.</summary>
     public bool OnBackPressed()
     {
-        var consume = ConsumeNextBack && Application.Current?.Windows is [{ Page: RootBackScaffold }, ..];
+        var consume = ConsumeNextBack && Application.Current?.Windows is [{ Page: RootBackScaffoldBase }, ..];
 
         _hookCalls++;
 
@@ -155,7 +155,7 @@ internal sealed partial class RootBackProbe : ObservableObject
         ConsumeNextBack = false;
         HookState = "hook:calls=0,consumed=0";
         OverrideState = "override:calls=0,consumed=0";
-        PopupState = "scaffoldpopup:idle";
+        OverlayState = "overlay:idle";
         CallbackState = "callbacks:unknown";
         Refresh();
     }
@@ -174,6 +174,9 @@ public class RootBackDetailPageModel(INavigationService navigation) : Observable
 }
 
 [UsedImplicitly]
+public class RootBackOtherPageModel : ObservableObject;
+
+[UsedImplicitly]
 public class RootBackHomePage : ContentPage
 {
     public RootBackHomePage(RootBackHomePageModel model)
@@ -181,8 +184,20 @@ public class RootBackHomePage : ContentPage
         BindingContext = model;
         Title = "RootBackHome";
 
-        var showScaffoldPopup = new Button { Text = "Show scaffold popup", AutomationId = "RootBackShowScaffoldPopup", FontSize = 11 };
-        showScaffoldPopup.Clicked += async (_, _) => await ShowScaffoldPopupAsync();
+        // One button per kind of overlay the scaffold owns, and one that closes whatever is open
+        // WITHOUT a back press: back must return to the platform however the overlay goes away.
+        var showPopup = new Button { Text = "Show popup", AutomationId = "RootBackShowPopup", FontSize = 11 };
+        showPopup.Clicked += async (_, _) => await ShowOverlayAsync("RootBackPopupContent", (scaffold, content) => scaffold.ShowPopupAsync(content));
+
+        var showBottomSheet = new Button { Text = "Show bottom sheet", AutomationId = "RootBackShowBottomSheet", FontSize = 11 };
+        showBottomSheet.Clicked += async (_, _) => await ShowOverlayAsync("RootBackBottomSheetContent", (scaffold, content) => scaffold.ShowBottomSheetAsync(content));
+
+        // The drawer reports for itself: RootBackScaffoldBase mirrors its opened/closed events.
+        var showFlyout = new Button { Text = "Show flyout", AutomationId = "RootBackShowFlyout", FontSize = 11 };
+        showFlyout.Clicked += async (_, _) => await (this.GetScaffoldOrDefault()?.OpenFlyoutAsync(ScaffoldFlyoutSide.Start) ?? Task.CompletedTask);
+
+        var closeOverlay = new Button { Text = "Close overlay", AutomationId = "RootBackCloseOverlay", FontSize = 11 };
+        closeOverlay.Clicked += async (_, _) => await CloseOverlayAsync();
 
         // An app back hook: its mere presence is what the scaffold owes every press to. It joins
         // the registry for good — the scaffold reads that once, so the harness has to be reopened
@@ -206,13 +221,16 @@ public class RootBackHomePage : ContentPage
             {
                 new Label { Text = "RootBackHomePage", AutomationId = "RootBackHomePage", FontSize = 22, FontAttributes = FontAttributes.Bold },
                 NavPageFactory.MakeButton("Push detail", "RootBackPushDetail", model.PushDetail),
-                showScaffoldPopup,
+                showPopup,
+                showBottomSheet,
+                showFlyout,
+                closeOverlay,
                 registerHook,
                 consumeNext,
                 ProbeLabel("RootBackCallbackState", nameof(RootBackProbe.CallbackState)),
                 ProbeLabel("RootBackDelegateState", nameof(RootBackProbe.DelegateState)),
                 ProbeLabel("RootBackHookState", nameof(RootBackProbe.HookState)),
-                ProbeLabel("RootBackPopupState", nameof(RootBackProbe.PopupState)),
+                ProbeLabel("RootBackOverlayState", nameof(RootBackProbe.OverlayState)),
                 ProbeLabel("RootBackOverrideState", nameof(RootBackProbe.OverrideState)),
                 Exit("RootBackHomeExit")
             }
@@ -228,7 +246,7 @@ public class RootBackHomePage : ContentPage
         return exit;
     }
 
-    private static Label ProbeLabel(string automationId, string path)
+    internal static Label ProbeLabel(string automationId, string path)
     {
         var label = new Label { AutomationId = automationId, FontSize = 12, BindingContext = RootBackProbe.Instance };
         label.SetBinding(Label.TextProperty, path);
@@ -236,7 +254,9 @@ public class RootBackHomePage : ContentPage
         return label;
     }
 
-    private async Task ShowScaffoldPopupAsync()
+    private IScaffoldPopup? _overlay;
+
+    private async Task ShowOverlayAsync(string marker, Func<Scaffold, View, Task<IScaffoldPopup>> show)
     {
         if (this.GetScaffoldOrDefault() is not { } scaffold)
         {
@@ -247,14 +267,53 @@ public class RootBackHomePage : ContentPage
         {
             Padding = 24,
             BackgroundColor = Colors.White,
-            Content = new Label { Text = "Scaffold popup", AutomationId = "RootBackScaffoldPopupContent", TextColor = Colors.Black }
+            Content = new Label { Text = marker, AutomationId = marker, TextColor = Colors.Black }
         };
 
-        var popup = await scaffold.ShowPopupAsync(content);
-        RootBackProbe.Instance.PopupState = "scaffoldpopup:open";
+        var overlay = _overlay = await show(scaffold, content);
+        RootBackProbe.Instance.OverlayState = "overlay:open";
 
-        await popup.Closed;
-        RootBackProbe.Instance.PopupState = "scaffoldpopup:closed";
+        await overlay.Closed;
+        RootBackProbe.Instance.OverlayState = "overlay:closed";
+    }
+
+    private async Task CloseOverlayAsync()
+    {
+        if (_overlay is { IsOpen: true } overlay)
+        {
+            await overlay.CloseAsync();
+        }
+        else if (this.GetScaffoldOrDefault() is { } scaffold)
+        {
+            await scaffold.CloseFlyoutAsync();
+        }
+    }
+}
+
+/// <summary>
+/// The second tab's root in the tabs harness: nothing to push, just a place to be while the
+/// first tab keeps its stack — and its own copy of the dispatcher label to read from there.
+/// </summary>
+[UsedImplicitly]
+public class RootBackOtherPage : ContentPage
+{
+    public RootBackOtherPage(RootBackOtherPageModel model)
+    {
+        BindingContext = model;
+        Title = "RootBackOther";
+
+        Content = new VerticalStackLayout
+        {
+            Spacing = 8,
+            Padding = 16,
+            BackgroundColor = Colors.LightCyan,
+            Children =
+            {
+                new Label { Text = "RootBackOtherPage", AutomationId = "RootBackOtherPage", FontSize = 22, FontAttributes = FontAttributes.Bold },
+                RootBackHomePage.ProbeLabel("RootBackOtherCallbackState", nameof(RootBackProbe.CallbackState)),
+                RootBackHomePage.Exit("RootBackOtherExit")
+            }
+        };
     }
 }
 
@@ -289,17 +348,27 @@ public class RootBackDetailPage : ContentPage
 /// <remarks>
 /// The probe polls: a back callback changing its mind raises nothing an app could listen to.
 /// </remarks>
-[UsedImplicitly]
-[TestPage("Scaffold Root Back Tests")]
-public class RootBackScaffold : Scaffold
+public abstract class RootBackScaffoldBase : Scaffold
 {
     private readonly IDispatcherTimer _poll;
 
-    public RootBackScaffold()
+    protected RootBackScaffoldBase()
     {
         RootBackProbe.Instance.Reset();
 
-        Areas.Add(new ScaffoldRoot { Title = "Home", PageType = typeof(RootBackHomePage) });
+        // A drawer, closed: Auto keeps it to root pages. Merely HAVING one must not claim back.
+        SetFlyoutStartMode(this, ScaffoldFlyoutMode.Auto);
+
+        FlyoutStart = new VerticalStackLayout
+        {
+            AutomationId = "RootBackFlyoutPanel",
+            BackgroundColor = Colors.White,
+            Padding = 16,
+            Children = { new Label { Text = "Drawer", AutomationId = "RootBackFlyoutContent", TextColor = Colors.Black } }
+        };
+
+        FlyoutStartOpened += (_, _) => RootBackProbe.Instance.OverlayState = "overlay:open";
+        FlyoutStartClosed += (_, _) => RootBackProbe.Instance.OverlayState = "overlay:closed";
 
         _poll = Application.Current!.Dispatcher.CreateTimer();
         _poll.Interval = TimeSpan.FromMilliseconds(100);
@@ -316,6 +385,40 @@ public class RootBackScaffold : Scaffold
                 _poll.Start();
             }
         };
+    }
+}
+
+/// <summary>The harness on a single root: the plain case.</summary>
+[UsedImplicitly]
+[TestPage("Scaffold Root Back Tests")]
+public class RootBackScaffold : RootBackScaffoldBase
+{
+    public RootBackScaffold()
+    {
+        Areas.Add(new ScaffoldRoot { Title = "Home", PageType = typeof(RootBackHomePage) });
+    }
+}
+
+/// <summary>
+/// The harness on two tabs: who owns back follows the tab on screen — a tab resting at its root
+/// leaves back to the platform even while the other one keeps a pushed page in its stack.
+/// </summary>
+[UsedImplicitly]
+[TestPage("Scaffold Root Back Tabs Tests")]
+public class RootBackTabsScaffold : RootBackScaffoldBase
+{
+    public RootBackTabsScaffold()
+    {
+        Areas.Add(
+            new ScaffoldTabBar
+            {
+                Roots =
+                {
+                    new ScaffoldRoot { Title = "One", PageType = typeof(RootBackHomePage), AutomationId = "RootBackTabOne" },
+                    new ScaffoldRoot { Title = "Two", PageType = typeof(RootBackOtherPage), AutomationId = "RootBackTabTwo" }
+                }
+            }
+        );
     }
 }
 

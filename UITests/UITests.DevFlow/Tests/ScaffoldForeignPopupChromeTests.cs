@@ -121,6 +121,39 @@ public class ScaffoldForeignPopupChromeTests(NaluApp app) : BaseUiTest(app), IAs
     }
 
     [Fact]
+    public async Task SystemBackOverAForeignPopupAtARootPageClosesItAndKeepsTheApp()
+    {
+        Assert.SkipUnless(await IsAndroidAsync(), "The system back button is an Android channel.");
+
+        // Nothing of the scaffold's to pop at a root page: the app's hook is all that stands
+        // between this press and the app leaving — the reason the scaffold keeps claiming back
+        // at root pages for as long as the app has hooks.
+        await App.TapAsync("ForeignHomeOpenPopup");
+        await App.WaitForTextAsync("ForeignHomePopupState", "popup:open");
+        await App.WaitForTextAsync("ForeignHomeGateState", "gate:off");
+
+        try
+        {
+            await App.SystemBackAsync();
+
+            await App.WaitForTextAsync("ForeignHomePopupState", "popup:closed");
+            await App.WaitForTextAsync("ForeignHomeHookState", "hook:calls=1,handled=1");
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+            (await App.IsAndroidAppInForegroundAsync()).Should().BeTrue("a back press the app's hook handled must not leave the app");
+            await App.WaitForSettledDisplayAsync(_home);
+        }
+        finally
+        {
+            // An activity that was finished would take every later test down with it.
+            if (!await App.IsAndroidAppInForegroundAsync())
+            {
+                await App.RestartAppAsync();
+            }
+        }
+    }
+
+    [Fact]
     public async Task BackHandledByTheHookNeverReachesTheLeavingGuard()
     {
         Assert.SkipUnless(await IsAndroidAsync(), "The system back button is an Android channel.");

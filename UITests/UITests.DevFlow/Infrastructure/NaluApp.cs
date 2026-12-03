@@ -1860,9 +1860,18 @@ public sealed class NaluApp : IAsyncLifetime
     /// <summary>
     /// Sends the TestApp to the BACKGROUND by foregrounding the Settings app — the honest way to
     /// exercise background URL-session behavior (there is no direct "background it" command).
+    /// On Android: the HOME key, which stops the activity without finishing it.
     /// </summary>
     public async Task BackgroundAppAsync()
     {
+        if ((await GetPlatformAsync().ConfigureAwait(false)).Contains("android", StringComparison.OrdinalIgnoreCase))
+        {
+            await RunAdbAsync("shell", "input", "keyevent", "KEYCODE_HOME").ConfigureAwait(false);
+            await WaitForAndroidAppBackgroundedAsync().ConfigureAwait(false);
+
+            return;
+        }
+
         if (await IsPhysicalIosDeviceAsync().ConfigureAwait(false))
         {
             await RunProcessAsync("xcrun", $"devicectl device process launch --device {await GetDeviceCtlIdAsync().ConfigureAwait(false)} {_settingsAppId}").ConfigureAwait(false);
@@ -1876,9 +1885,34 @@ public sealed class NaluApp : IAsyncLifetime
     /// <summary>
     /// Brings the TestApp back to the FOREGROUND (launch activates an already-running app on
     /// both simctl and devicectl) and waits until the agent answers with a rendered window.
+    /// On Android: the launcher intent, which brings the stopped task back to the front.
     /// </summary>
     public async Task ForegroundAppAsync(TimeSpan? timeout = null)
     {
+        if ((await GetPlatformAsync().ConfigureAwait(false)).Contains("android", StringComparison.OrdinalIgnoreCase))
+        {
+            await RunAdbAsync("shell", "monkey", "-p", _testAppId, "-c", "android.intent.category.LAUNCHER", "1").ConfigureAwait(false);
+
+            // The agent answers from a stopped activity too, and its tree still has sizes: only
+            // Android can say the activity is resumed on top again.
+            var stopwatch = Stopwatch.StartNew();
+            var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(10);
+
+            while (!await IsAndroidAppInForegroundAsync().ConfigureAwait(false))
+            {
+                if (stopwatch.Elapsed > effectiveTimeout)
+                {
+                    throw new TimeoutException($"The app did not come back to the foreground within {effectiveTimeout.TotalSeconds:0.#}s.");
+                }
+
+                await Task.Delay(_pollInterval).ConfigureAwait(false);
+            }
+
+            await WaitForAgentReadyAsync(timeout).ConfigureAwait(false);
+
+            return;
+        }
+
         if (await IsPhysicalIosDeviceAsync().ConfigureAwait(false))
         {
             await RunProcessAsync("xcrun", $"devicectl device process launch --device {await GetDeviceCtlIdAsync().ConfigureAwait(false)} {_testAppId}").ConfigureAwait(false);
