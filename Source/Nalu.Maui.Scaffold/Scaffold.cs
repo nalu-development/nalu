@@ -1648,6 +1648,21 @@ public partial class Scaffold : Page, IPageContainer<Page>, IDisposable
     // Page.OnBackButtonPressed on hosted pages is deliberately NOT supported: it only fires for
     // hardware back, so confirmation logic written there is silently bypassed by on-screen pops.
     // ILeavingGuard is the one confirmation mechanism, covering every leave path uniformly.
+    //
+    // The Scaffold ITSELF deliberately does not override Page.OnBackButtonPressed either. Since
+    // .NET MAUI 10.0.110 (dotnet/maui#37729) a window page that overrides it outside MAUI's own
+    // assembly keeps MAUI's back callback enabled at all times (its reasoning: only invoking the
+    // override can tell whether it consumes the press) — and an enabled callback, anybody's, is
+    // what takes the back-to-home preview away. An override here would cost every root page of
+    // every app that preview, to route a channel nothing drives: on Android back arrives through
+    // the dispatcher callback, and no other platform sends one.
+    // An APP's Scaffold subclass may still override it — to ask "leave the app?" at a root page,
+    // say. On Android that override sees every system back press before the scaffold acts on it,
+    // root pages included (a predictive-back scrub the user completed aside: that press is the
+    // pop it previewed): return true to consume the press, call the base otherwise. The scaffold
+    // then keeps back claimed at root pages to be able to do that, so the preview does not play
+    // there — the same trade an AndroidLifecycle.OnBackPressed delegate makes. See
+    // OverridesBackButtonPressed in the Android partial.
 
     /// <summary>
     /// Views hosted by the scaffold as logical children (popup and sheet content, scrims, drawers,
@@ -1662,61 +1677,6 @@ public partial class Scaffold : Page, IPageContainer<Page>, IDisposable
         => view is ScaffoldNavBarHost
             ? LayoutConstraint.HorizontallyFixed
             : LayoutConstraint.None;
-
-    /// <summary>
-    /// Routes back requests arriving through MAUI's legacy/synthetic channel (e.g. automation
-    /// drivers, platforms without dispatcher-based back) into the navigation engine, matching
-    /// the behavior of the Android dispatcher callback. Guards and lifecycle always run.
-    /// </summary>
-    /// <remarks>
-    /// On Android an override also sees a system back press before the scaffold acts on it, root
-    /// pages included (a predictive-back scrub the user completed aside: that press is the pop it
-    /// previewed): return <see langword="true"/> to consume the press, call the base otherwise.
-    /// A scaffold whose type overrides this keeps claiming back at root pages to be able to do
-    /// that, so the system's back-to-home preview does not play there — the same trade an
-    /// <c>AndroidLifecycle.OnBackPressed</c> delegate makes.
-    /// </remarks>
-    /// <returns>True when a pop was dispatched.</returns>
-    protected override bool OnBackButtonPressed()
-    {
-#if ANDROID
-        // The dispatcher callback is pumping the OnBackPressed lifecycle delegates, and one of
-        // them is MAUI's own: it forwards the press to the window, which lands here. Acting on it
-        // would pop from INSIDE the pump — before the app's delegates have had their say, and
-        // whatever they answer. The callback decides once all of them have run.
-        if (_pumpingBackDelegates)
-        {
-            return false;
-        }
-#endif
-
-        // Overlays dismiss (topmost first) before the navigation engine is ever consulted —
-        // the same policy §7.2 defines for popups.
-        if (Presenter is { HasOverlay: true } presenter)
-        {
-            Dispatcher.Dispatch(() => presenter.CloseTopOverlayAsync().FireAndForget(Handler));
-
-            return true;
-        }
-
-        if (NavigationService is { } navigationService
-            && Proxy?.CurrentItem.CurrentSection is ScaffoldRootProxy rootProxy
-            && rootProxy.Root.NavigationStack.PushedPages.Count > 0)
-        {
-            // A plain Modal blocks system back on every channel — same rule as the Android
-            // dispatcher callback: the press is consumed without popping.
-            if (GetPageMode(rootProxy.Root.NavigationStack.PushedPages[^1].Page) == ScaffoldPageMode.Modal)
-            {
-                return true;
-            }
-
-            Dispatcher.Dispatch(() => navigationService.GoToAsync(Nalu.Navigation.Relative().Pop()).FireAndForget(Handler));
-
-            return true;
-        }
-
-        return base.OnBackButtonPressed();
-    }
 
     /// <summary>
     /// Bootstraps the navigation engine and synchronizes the presenter with the startup

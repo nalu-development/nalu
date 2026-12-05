@@ -42,7 +42,7 @@ internal static class NsHttpCookieExtensions
 
         if (cookie.Properties.ContainsKey(NSHttpCookie.KeyMaximumAge))
         {
-            var timeStampString = (NSString) cookie.Properties[NSHttpCookie.KeyMaximumAge];
+            var timeStampString = (NSString?) cookie.Properties[NSHttpCookie.KeyMaximumAge];
             AppendSegment(header, NSHttpCookie.KeyMaximumAge.ToString(), timeStampString);
         }
 

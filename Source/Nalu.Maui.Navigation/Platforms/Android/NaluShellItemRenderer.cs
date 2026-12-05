@@ -18,12 +18,7 @@ namespace Nalu;
 
 public class NaluShellItemRenderer : ShellItemRendererBase
 {
-    public static readonly bool SupportsEdgeToEdge
-#if NET10_0_OR_GREATER
-        = true;
-#else
-        = false;
-#endif
+    public static readonly bool SupportsEdgeToEdge = true;
     
     private NaluShellItemRendererOuterLayout? _outerLayout;
     private NaluShellItemRendererNavigationLayout? _navigationLayout;

@@ -4,6 +4,9 @@
 
 `Nalu.Maui` is a set of libraries built to make .NET MAUI development faster, smoother and more enjoyable — polished navigation, a fully drawn application shell, high-performance lists and layout primitives that remove entire categories of boilerplate.
 
+> **Requirements:** every package targets **.NET 10 and .NET 11** (.NET MAUI 10.0.90 / 11.0.0 or
+> later). .NET 9 is no longer supported.
+
 **For comprehensive documentation, guides, API references, and samples, please visit our dedicated documentation website:**
 
 ➡️ **[Nalu.Maui Documentation Website](https://nalu-development.github.io/nalu/)** ⬅️

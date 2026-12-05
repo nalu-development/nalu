@@ -57,6 +57,10 @@ builder.UseNaluLiveActivities(live => live
 
 Resolve `ILiveActivityManager` from DI wherever you need it.
 
+The package's minimum iOS deployment target is **15.0** (the lowest Xcode 27 builds its native
+ActivityKit bridge for); Live Activities themselves need iOS 16.2 and are gated at runtime —
+see [Support levels](#support-levels).
+
 On iOS, declare Live Activity support in `Platforms/iOS/Info.plist`:
 
 ```xml

@@ -1,7 +1,5 @@
 using UIKit;
-#if NET10_0_OR_GREATER
 using Microsoft.Maui.Platform;
-#endif
 
 namespace Nalu;
 
@@ -17,18 +15,13 @@ namespace Nalu;
 /// re-assigns the frame, which raises the flag again, forever (~1 relayout per frame, run loop
 /// starved, app looks dead with no crash report).
 /// <para>
-/// On .NET 10+ MAUI propagates measure invalidations through
-/// <c>IPlatformMeasureInvalidationController</c>, giving us an explicit channel: SetNeedsLayout
-/// stays a plain layout request. On .NET 9 the interface is internal to MAUI, so we keep the
-/// SetNeedsLayout inference but suppress it while the owning collection view is laying out —
-/// frame side effects only happen inside that window, while genuine content changes (bindings,
-/// user code) always originate outside it on the main thread.
+/// MAUI propagates measure invalidations through <c>IPlatformMeasureInvalidationController</c>,
+/// giving us an explicit channel: genuine invalidations arrive exclusively through
+/// InvalidateMeasure, and SetNeedsLayout stays a plain layout request.
 /// </para>
 /// </remarks>
 internal class VirtualScrollCellContent : UIView
-#if NET10_0_OR_GREATER
     , IPlatformMeasureInvalidationController
-#endif
 {
     // See https://github.com/dotnet/maui/blob/main/src/Core/src/Platform/iOS/ViewExtensions.cs#L1023
     private const nint _nativeViewControlledByCrossPlatformLayout = 0x63D2A1;
@@ -46,26 +39,6 @@ internal class VirtualScrollCellContent : UIView
         NeedsMeasure = false;
     }
 
-#if !NET10_0_OR_GREATER
-    public override void SetNeedsLayout()
-    {
-        base.SetNeedsLayout();
-
-        // Ignore SetNeedsLayout raised while the collection view is laying out: those are frame
-        // assignment side effects, not content changes (see the class remarks). On .NET 10+ this
-        // inference does not exist at all — genuine invalidations arrive exclusively through
-        // InvalidateMeasure, and SetNeedsLayout stays a plain layout request.
-        if (Superview is VirtualScrollCell { Superview: VirtualScrollCollectionView { IsPerformingLayout: true } })
-        {
-            return;
-        }
-
-        NeedsMeasure = true;
-        (Superview as VirtualScrollCell)?.OnContentMeasureInvalidated();
-    }
-#endif
-
-#if NET10_0_OR_GREATER
     private bool _invalidateParentWhenMovedToWindow;
 
     void IPlatformMeasureInvalidationController.InvalidateAncestorsMeasuresWhenMovedToWindow() => _invalidateParentWhenMovedToWindow = true;
@@ -91,5 +64,4 @@ internal class VirtualScrollCellContent : UIView
             VirtualScrollViewExtensionsProxy.InvalidateAncestorsMeasures(this);
         }
     }
-#endif
 }

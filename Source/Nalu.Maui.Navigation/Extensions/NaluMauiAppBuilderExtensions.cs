@@ -102,7 +102,7 @@ public static class NaluMauiAppBuilderExtensions
 #if IOS || MACCATALYST || ANDROID
         builder.ConfigureMauiHandlers(handlers => MauiHandlersCollectionExtensions.AddHandler<Shell, NaluShellRenderer>(handlers));
 #endif
-#if ANDROID && NET10_0_OR_GREATER
+#if ANDROID
         Handlers.ScrollViewHandler.Mapper.Add("Nalu_ScrollSafeAreaRenderingFix",
                                                             (handler, _) =>
                                                             {

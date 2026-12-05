@@ -4,6 +4,9 @@
 enjoyable — polished navigation, a fully drawn application shell, high-performance lists and
 layout primitives that remove entire categories of boilerplate.
 
+> **Requirements:** every package targets **.NET 10 and .NET 11** (.NET MAUI 10.0.90 / 11.0.0 or
+> later). .NET 9 is no longer supported.
+
 If `Nalu.Maui` is valuable to your work, consider supporting the project through GitHub Sponsors.
 
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-pink?logo=github&style=for-the-badge)](https://github.com/sponsors/albyrock87)

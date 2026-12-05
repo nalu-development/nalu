@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <MauiVersion>10.0.100</MauiVersion>
+    <MauiVersion Condition="$(TargetFramework.StartsWith('net11'))">11.0.10</MauiVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Package">

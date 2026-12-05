@@ -349,13 +349,7 @@ public class VirtualScroll : View, IVirtualScroll, IVirtualScrollLayoutInfo, IVi
     /// </para>
     /// </remarks>
 #if WINDOWS
-#if NET10_0_OR_GREATER
-    // ExperimentalAttribute.Message only exists from .NET 10 — on net9.0-windows the plain
-    // diagnostic id carries the signal and the docs above carry the explanation.
     [System.Diagnostics.CodeAnalysis.Experimental("NALUVS001", Message = "VirtualScroll.SizingStrategy is not implemented on Windows: the value is accepted but the control always fills the size offered by its parent.")]
-#else
-    [System.Diagnostics.CodeAnalysis.Experimental("NALUVS001")]
-#endif
 #endif
     public VirtualScrollSizingStrategy SizingStrategy
     {

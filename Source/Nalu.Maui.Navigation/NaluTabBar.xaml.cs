@@ -356,9 +356,7 @@ public partial class NaluTabBar
     /// <summary>
     /// Gets or sets the shadow for the tab bar container.
     /// </summary>
-#if NET10_0_OR_GREATER
     [TypeConverter(typeof(ShadowTypeConverter))]
-#endif
     public Shadow? BarShadow
     {
         get => (Shadow?)GetValue(BarShadowProperty);
