@@ -100,6 +100,13 @@ are expected between previews and must be absorbed ONLY in `UITests/UITests.DevF
    `dotnet test UITests/UITests.DevFlow -- --filter-class "Nalu.Maui.UITests.Tests.<Class>"`
    (`--filter-method` for a single test); per-test results land in
    `UITests/UITests.DevFlow/bin/Debug/net10.0/TestResults/*.log`.
+   **Two platforms at once**: every `dotnet test` run writes the same `TestResults/*.log`, so
+   parallel runs clobber each other. Run the test host itself instead — an xUnit v3 executable
+   with its own (native) options: `DEVFLOW_PORT=9223
+   UITests/UITests.DevFlow/bin/Debug/net10.0/UITests.DevFlow -noColor -trx <file>
+   [-class "Nalu.Maui.UITests.Tests.<Class>" …]` (`-class` repeats and takes `*` wildcards;
+   build the project first; pair an iOS run with `DEVFLOW_SIM_UDID`). Keep builds out of the
+   way while a suite runs: the real-gesture tests fail under load and pass again alone.
 6. **On failure**: screenshot + visual tree via MCP, read the wrapper's TimeoutException (it lists
    the AutomationIds actually present), fix test/page/library, repeat.
 

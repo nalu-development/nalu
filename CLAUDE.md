@@ -163,6 +163,11 @@ same bundle id and `-allowProvisioningUpdates`.
     `NET9_0_OR_GREATER`). Reach for `NET11_0_OR_GREATER` only for a real API difference; none
     exists today (the iOS 27 bindings' stricter nullability was absorbed by code that compiles
     on both).
+- The Windows TFMs only build on Windows (CI's `build-windows` job is the first to compile them),
+  and the CsWinRT analyzer there is stricter than anything a Mac build runs: in the AOT-compatible
+  libraries a collection expression whose target is a READ-ONLY interface (`IEnumerable<T>`,
+  `IReadOnlyList<T>`…) is an error (CsWinRT1032 — the compiler synthesizes its collection type).
+  Return or pass an array instead; an empty `[]` is fine.
 - The library MAUI floors live in root `Directory.Build.props`, ONE per .NET version shared by EVERY
   library: `MauiVersion10` (10.0.90) and `MauiVersion11` (11.0.0). Per-project floors only bought a
   lower number in exchange for NU1605 downgrade errors when two Nalu packages met in one app. Do not
