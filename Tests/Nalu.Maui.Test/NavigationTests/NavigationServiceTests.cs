@@ -197,9 +197,15 @@ public partial class NavigationServiceTests
         await _navigationService.GoToAsync(Navigation.Relative().Pop());
         _shellProxy.ClearReceivedCalls();
 
-        await Task.Yield();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
+        // A few rounds, like NSubstituteLeakTests. A single collection right after the pop found
+        // the page still referenced once in three CI runs on net11.0 (never locally; the cause is
+        // not established): more rounds tolerate a late release without excusing a real leak.
+        for (var i = 0; i < 3; i++)
+        {
+            await Task.Yield();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
 
         weakPage.TryGetTarget(out _).Should().BeFalse();
     }
