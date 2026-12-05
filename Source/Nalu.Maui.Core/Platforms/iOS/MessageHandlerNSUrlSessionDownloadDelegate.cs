@@ -826,12 +826,11 @@ internal partial class MessageHandlerNSUrlSessionDownloadDelegate : NSUrlSession
 
         foreach (var header in taskRequest.Headers)
         {
-            if (header.Value is null || header.Key is null)
+            // ToString() can be null: the iOS 27 bindings annotate NSObject.ToString() honestly.
+            if (header.Value is null || header.Key?.ToString() is not { } key)
             {
                 continue;
             }
-
-            var key = header.Key.ToString();
 
             if (key == SetCookieHeaderKey)
             {
@@ -859,13 +858,10 @@ internal partial class MessageHandlerNSUrlSessionDownloadDelegate : NSUrlSession
 
         foreach (var header in response.AllHeaderFields)
         {
-            if (header.Value is null || header.Key is null)
+            if (header.Key?.ToString() is not { } key || header.Value?.ToString() is not { } value)
             {
                 continue;
             }
-
-            var key = header.Key.ToString();
-            var value = header.Value.ToString();
 
             // Collect Set-Cookie headers for cookie container processing
             if (string.Equals(key, SetCookieHeaderKey, StringComparison.OrdinalIgnoreCase))

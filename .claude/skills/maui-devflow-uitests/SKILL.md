@@ -59,6 +59,12 @@ are expected between previews and must be absorbed ONLY in `UITests/UITests.DevF
       `xcrun simctl launch booted com.nalu.maui.testapp`.
       The agent then comes up on its platform port (iOS 9224) — or **+1000** (10224) if the
       previous instance's port lingers in TIME_WAIT; probe with a no-op MCP call, never curl.
+   4. After an SDK/workload/Xcode change or an `Info.plist` edit, delete
+      `Samples/Nalu.Maui.TestApp/{obj,bin}/Debug/<tfm>` before building: the incremental build
+      keeps the old static registrar (the app dies at launch: "static registrar map … is
+      invalid") and the old compiled app manifest. An app that exits right after launch with
+      nothing on stdout: read `xcrun simctl spawn <udid> log show --last 1m` (that is where
+      "UIScene life cycle is required for apps built with this SDK" shows up).
 
    **Physical iOS device loop** (needed for background-NSUrlSession suites): build with
    `-p:RuntimeIdentifier=ios-arm64`, deploy with `xcrun devicectl device install app --device <udid> <.app>`
@@ -113,8 +119,11 @@ are expected between previews and must be absorbed ONLY in `UITests/UITests.DevF
   are reserved by the harness (`TestPageDecorator` in the TestApp's `MainPage.cs`).
 - Tests must pass on **iOS Simulator and Android emulator** (Mac Catalyst is the fast local
   loop; Windows is postponed — DevFlow support there is still partial).
-- MAUI 10 only (DevFlow requires it); the TestApp uses MAUI 10.0.80. Never raise the *library*
-  MAUI floor versions in the root `Directory.Build.props` for this.
+- The DevFlow agent ships net10 assemblies only; they load fine in the **net11** TestApp build
+  too (`-p:NaluTestAppNet=net11.0 -f net11.0-ios|-android`, MAUI 11 — the full suite runs on it).
+  net10 stays the default harness build; the app's MAUI versions live in
+  `Samples/Directory.Build.props`. Never raise the *library* MAUI floor versions in the root
+  `Directory.Build.props` for this.
 - One app instance per PLATFORM at a time (Android 9223 / iOS 9224 / Catalyst 9225); different
   platforms can run simultaneously thanks to the per-platform ports.
 - **Agent taps are in-process and reach UNPRESENTED elements**: overlay/flyout content exists

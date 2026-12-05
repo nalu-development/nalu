@@ -1,3 +1,0 @@
-<Project>
-  <Import Project="$(MSBuildThisFileDirectory)../../widget/Nalu.Maui.LiveActivities.Widget.targets" />
-</Project>

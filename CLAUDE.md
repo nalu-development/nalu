@@ -43,6 +43,15 @@ activated in DEBUG builds in `MauiProgram.cs`, per-platform ports: Android **922
    - iOS simulator: `dotnet build Samples/Nalu.Maui.TestApp -f net10.0-ios -t:Run`
    - Mac Catalyst: `dotnet build Samples/Nalu.Maui.TestApp -f net10.0-maccatalyst -t:Run`
    - Android emulator: `dotnet build Samples/Nalu.Maui.TestApp -f net10.0-android -t:Run`, then **`adb forward tcp:9223 tcp:9223`**
+   - The harness defaults to net10. To exercise the **net11** library builds add
+     `-p:NaluTestAppNet=net11.0` and use the matching TFM (`-f net11.0-ios`, `-f net11.0-android`, …);
+     the UI test project itself stays plain `net10.0` and drives either build.
+     Going back from the net11 to the net10 build on Android, `adb uninstall com.nalu.maui.testapp`
+     first: fast deployment otherwise fails with XA0127 ("could not set read permissions").
+   - After an SDK/workload/Xcode change, or an `Info.plist` edit, wipe the TestApp's
+     `obj/Debug/<tfm>` + `bin/Debug/<tfm>` first: the incremental iOS build keeps the old static
+     registrar (the app exits at launch with "static registrar map … is invalid") and the old
+     compiled app manifest.
    (the `maui` CLI from dotnet tools also offers device/emulator management: `dotnet tool run maui -- --help`)
 2. Use the DevFlow MCP tools (or `dotnet tool run maui -- devflow ...` CLI) to explore the running app:
    screenshot, visual tree, tap, assert. Verify manually that the scenario you are about to encode actually works.
@@ -120,22 +129,54 @@ same bundle id and `-allowProvisioningUpdates`.
 ## General conventions
 
 - `LangVersion=preview`, nullable enabled, warnings as errors in `Source/` (relaxed in Samples/UITests).
-- Library MAUI floor versions live in root `Directory.Build.props`: `MauiVersion9` (9.0.80) and a single
-  `MauiVersion10` (10.0.90) shared by EVERY net10 library — per-project floors only bought a lower number
-  in exchange for NU1605 downgrade errors when two Nalu packages met in one app. Do not bump them casually
-  for consumers; apps/tests use `MauiVersion` in `Samples/Directory.Build.props` (10.0.100).
-- Unit tests: `dotnet test Tests/Nalu.Maui.Test` (or `dotnet cake --target=Test`).
+- Supported .NET versions: **net10 and net11** (net9 was dropped in December 2026, EOL). Every library
+  multi-targets both through `AllTargetFrameworks` in root `Directory.Build.props` (Scaffold:
+  `ScaffoldTargetFrameworks` in its csproj), and ONE SDK builds them all: .NET 11 (`global.json`),
+  whose workloads still build the net10 TFMs. What follows from that:
+  - Apple builds need **Xcode 27.2**, for the net10 TFMs too. The .NET 11 iOS workload builds
+    net10 only as `net10.0-ios26.0` and net11 only as `net11.0-ios27.2` — both stay pinned on
+    purpose (the lib folder name carries the platform version, so an unpinned TFM would raise the
+    consumers' minimum workload whenever CI's workload moves).
+  - Apps built with the Xcode 27 SDKs must adopt the UIKit **scene life cycle** or they fail to
+    launch on iOS 27: `UIApplicationSceneManifest` in `Info.plist` + a
+    `[Register("SceneDelegate")] MauiUISceneDelegate` subclass (TestApp, DailyHelper and the
+    template all carry both — keep them when adding an app head).
+  - Xcode 27 builds native code for iOS 15+ only, so the LiveActivities interop xcframework — and
+    with it that package's iOS floor — is 15.0.
+  - `net11.0-android` starts at API 24 (XA4216); net10 keeps API 21 (a second, net11-only
+    `SupportedOSPlatformVersion` line in each csproj).
+  - `net11.0-maccatalyst` APPS start at Mac Catalyst 17.0 (the 27.2 SDK rejects a lower
+    `SupportedOSPlatformVersion` when it compiles the app manifest; net10 keeps 15.0). Libraries
+    are not checked and stay at 15.0.
+  - net11 iOS apps run on **CoreCLR** (net10: Mono). Observable differences are rare but real:
+    a `static readonly` field initializer in a type WITHOUT a static constructor runs lazily at
+    its first read there (beforefieldinit), not "around startup" — give the type an explicit
+    static constructor when the initializer captures a moment (see `RestoreAutoNavSupport`).
+  - net10 is the floor, so `NET10_0_OR_GREATER` is always true — never write it (nor any
+    `NET9_0_OR_GREATER`). Reach for `NET11_0_OR_GREATER` only for a real API difference; none
+    exists today (the iOS 27 bindings' stricter nullability was absorbed by code that compiles
+    on both).
+- The library MAUI floors live in root `Directory.Build.props`, ONE per .NET version shared by EVERY
+  library: `MauiVersion10` (10.0.90) and `MauiVersion11` (11.0.0). Per-project floors only bought a
+  lower number in exchange for NU1605 downgrade errors when two Nalu packages met in one app. Do not
+  bump them casually for consumers; apps/tests use `MauiVersion` in `Samples/Directory.Build.props`
+  (10.0.100, and 11.0.10 on net11).
+- Unit tests: `dotnet test Tests/Nalu.Maui.Test` (or `dotnet cake --target=Test`) — the project
+  multi-targets `net10.0;net11.0`, so the suite runs once against each library build.
 - Docs are built with docfx from `conceptual_docs/`.
 
 ## Building on Linux / agent containers (no Apple workloads)
 
 Apple workloads don't exist on Linux, so multi-TFM restore fails out of the box. Every hardcoded
-TFM list is overridable; single-target everything to plain net10.0 with:
+TFM list is overridable; restrict everything to the plain (platform-less) TFMs with:
 
 ```
-dotnet test Tests/Nalu.Maui.Test -p:AllTargetFrameworks=net10.0 -p:ScaffoldTargetFrameworks=net10.0
+dotnet test Tests/Nalu.Maui.Test -p:AllTargetFrameworks='"net10.0;net11.0"' -p:ScaffoldTargetFrameworks='"net10.0;net11.0"'
 dotnet build Samples/Nalu.Maui.TestApp -f net10.0 [same -p overrides] -p:TestAppTargetFrameworks=net10.0
 ```
+
+(The inner quotes keep the semicolon inside the property value — MSB1006 otherwise. The .NET 10
+runtime must be installed next to the .NET 11 SDK to run the `net10.0` test hosts.)
 
 The TestApp additionally needs `dotnet workload install maui-tizen android` (nuget.org serves the
 packs). This compiles and runs the whole unit suite — including the headless MauiReactor adapter

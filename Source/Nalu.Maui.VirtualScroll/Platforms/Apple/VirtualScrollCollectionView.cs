@@ -14,7 +14,6 @@ internal interface IVirtualScrollCellsLayoutController
     void SetCellLayoutCompleted();
 }
 
-#if NET10_0_OR_GREATER
 /// <summary>
 /// Access to MAUI's internal measure-invalidation propagation helper.
 /// </summary>
@@ -26,15 +25,12 @@ internal static class VirtualScrollViewExtensionsProxy
 
     public static void InvalidateAncestorsMeasures(UIView view) => _invalidateAncestorsMeasures(view);
 }
-#endif
 
 /// <summary>
 /// Patched UICollectionView for <see cref="VirtualScroll"/> support.
 /// </summary>
 public class VirtualScrollCollectionView : UICollectionView, IVirtualScrollCellsLayoutController
-#if NET10_0_OR_GREATER
     , IPlatformMeasureInvalidationController
-#endif
 {
     private IVirtualScrollLayoutInfo _layoutInfo;
     private VirtualScrollCellManager<VirtualScrollCell> _cellManager = new(cell => cell.VirtualView);
@@ -75,16 +71,6 @@ public class VirtualScrollCollectionView : UICollectionView, IVirtualScrollCells
         base.ReloadData();
     }
 
-#if !NET10_0_OR_GREATER
-    /// <summary>
-    /// True while this collection view is inside <see cref="LayoutSubviews"/>. Used by
-    /// <see cref="VirtualScrollCellContent"/> on .NET 9 (where MAUI's
-    /// IPlatformMeasureInvalidationController is internal) to tell frame-assignment
-    /// SetNeedsLayout side effects apart from genuine content measure invalidations.
-    /// </summary>
-    internal bool IsPerformingLayout { get; private set; }
-#endif
-
     /// <summary>
     /// Event raised when the content size changes.
     /// </summary>
@@ -106,22 +92,8 @@ public class VirtualScrollCollectionView : UICollectionView, IVirtualScrollCells
     /// <inheritdoc/>
     public override void LayoutSubviews()
     {
-#if NET10_0_OR_GREATER
         InvalidateNeedingMeasureCells();
         base.LayoutSubviews();
-#else
-        IsPerformingLayout = true;
-
-        try
-        {
-            InvalidateNeedingMeasureCells();
-            base.LayoutSubviews();
-        }
-        finally
-        {
-            IsPerformingLayout = false;
-        }
-#endif
 
         if (!HasLoadedData && Bounds.Width > 0 && Bounds.Height > 0)
         {
@@ -298,7 +270,6 @@ public class VirtualScrollCollectionView : UICollectionView, IVirtualScrollCells
         }
     }
 
-#if NET10_0_OR_GREATER
     private bool _invalidateParentWhenMovedToWindow;
 
     void IPlatformMeasureInvalidationController.InvalidateAncestorsMeasuresWhenMovedToWindow() => _invalidateParentWhenMovedToWindow = true;
@@ -320,5 +291,4 @@ public class VirtualScrollCollectionView : UICollectionView, IVirtualScrollCells
             VirtualScrollViewExtensionsProxy.InvalidateAncestorsMeasures(this);
         }
     }
-#endif
 }

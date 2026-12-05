@@ -3,13 +3,7 @@ using Nalu.Internals;
 using SkiaSharp.Views.Maui.Controls;
 using SkiaSharp.Views.Maui.Handlers;
 #if MACCATALYST || IOS
-#if NET9_0_OR_GREATER || MACCATALYST
 using PlatformView = SkiaSharp.Views.iOS.SKCanvasView;
-
-#else
-using UIKit;
-using PlatformView = object;
-#endif
 
 #elif ANDROID
 using PlatformView = SkiaSharp.Views.Android.SKCanvasView;
@@ -63,11 +57,7 @@ internal class InteractableCanvasViewHandler : SKCanvasViewHandler
         base.ConnectHandler(platformView);
 
         _touchListener = new TouchListener();
-#if IOS && !NET9_0_OR_GREATER
-        _touchListener.Attach((UIView) platformView);
-#else
         _touchListener.Attach(platformView);
-#endif
         _touchListener.Pressed += OnPressed;
         _touchListener.Released += OnReleased;
         _touchListener.Moved += OnMoved;
@@ -77,11 +67,7 @@ internal class InteractableCanvasViewHandler : SKCanvasViewHandler
     {
         if (_touchListener is not null)
         {
-#if IOS && !NET9_0_OR_GREATER
-            _touchListener.Detach((UIView) platformView);
-#else
             _touchListener.Detach(platformView);
-#endif
             _touchListener.Pressed -= OnPressed;
             _touchListener.Released -= OnReleased;
             _touchListener.Moved -= OnMoved;

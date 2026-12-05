@@ -6,27 +6,11 @@ using Microsoft.Extensions.Logging;
 #pragma warning disable CS0618 // Type or member is obsolete
 #pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
 
-#if !NET9_0_OR_GREATER
-using System.Reflection;
-#endif
-
 namespace Nalu.Internals;
 
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class DisconnectHandlerHelper
 {
-#if !NET9_0_OR_GREATER
-    private static readonly BindableProperty _disconnectPolicyProperty;
-
-    static DisconnectHandlerHelper()
-    {
-        var policyBindableProperty =
-            typeof(Button).Assembly.GetType("Microsoft.Maui.Controls.HandlerProperties")?.GetField("DisconnectPolicyProperty", BindingFlags.Static | BindingFlags.Public)?.GetValue(null) as BindableProperty;
-
-        _disconnectPolicyProperty = policyBindableProperty ?? HandlerPropertiesBackport.DisconnectPolicyBackportProperty;
-    }
-#endif
-    
     // .NET10 https://github.com/dotnet/runtime/pull/114881
     // [UnsafeAccessor("Microsoft.Maui.Platform.ViewExtensions", UnsafeAccessorKind.StaticMethod, Name = "OnUnloaded")]
     // internal static IDisposable OnUnloaded(IElement element, Action action)

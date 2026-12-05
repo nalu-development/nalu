@@ -11,7 +11,7 @@ This feature also solves the issues `Shell` has with pages under the iOS `More` 
 ![Custom Tab Bar](assets/images/nalu-tab-bar.png)
 
 **Platform support**: Android, iOS, and MacCatalyst only.
-**Edge-to-edge**: The custom tab bar allows edge-to-edge behavior when supported (iOS: always, Android: starting from .NET10).
+**Edge-to-edge**: The custom tab bar allows edge-to-edge behavior on both iOS and Android.
 
 ## Quick Start
 
@@ -219,12 +219,12 @@ static AppShellTabBar()
 - `NaluTabBar.BlurEffectFactory` - Factory method to create the blur effect (only invoked on Android 12/API 31+)
 - `NaluTabBar.BlurShaderFactory` - Factory method to create a mask layer for the blur effect (default: vertical gradient from transparent to white)
 
-**Note:** The blur effect requires .NET 10 on all platforms. On Android, it additionally requires Android 12 (API level 31) or higher. On older Android versions or when using .NET versions prior to .NET 10, the blur effect will be automatically disabled.
+**Note:** On Android, the blur effect requires Android 12 (API level 31) or higher. On older Android versions the blur effect will be automatically disabled.
 
 ## Benefits
 
 - ✅ **Fully customizable styling** - Size, colors, shapes, spacing, shadows, fonts, and more
-- ✅ **Native blur effect** - Modern translucent appearance with native blur support (requires .NET 10; Android additionally requires API 31+)
+- ✅ **Native blur effect** - Modern translucent appearance with native blur support (Android requires API 31+)
 - ✅ **Cross-platform consistent appearance** - Same look on all platforms (except Windows)
 - ✅ **Independent feature** - Can be used even without Nalu navigation
 - ✅ **Edge-to-Edge** - Supports edge to edge by default acting like a system bar

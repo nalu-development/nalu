@@ -32,7 +32,7 @@ public class Program
 
             if (args[0] == "--speedscope-magnet")
             {
-                // dotnet build -c Release && dotnet trace collect --format speedscope -- dotnet bin/Release/net9.0/Nalu.Maui.Benchmarks.dll --speedscope-magnet && speedscope *.speedscope.json && rm -rf *.speedscope.json *.nettrace
+                // dotnet build -c Release && dotnet trace collect --format speedscope -- dotnet bin/Release/net10.0/Nalu.Maui.Benchmarks.dll --speedscope-magnet && speedscope *.speedscope.json && rm -rf *.speedscope.json *.nettrace
                 Console.WriteLine("Direct run");
 
                 var magnetBenchmarks = new MagnetBenchmarks();
@@ -43,7 +43,7 @@ public class Program
             
             if (args[0] == "--speedscope-virtualscrollflattened")
             {
-                // dotnet build -c Release Tests/Nalu.Maui.Benchmarks && dotnet trace collect --format speedscope -- dotnet Tests/Nalu.Maui.Benchmarks/bin/Release/net9.0/Nalu.Maui.Benchmarks.dll --speedscope-virtualscrollflattened && speedscope *.speedscope.json && rm -rf *.speedscope.json *.nettrace
+                // dotnet build -c Release Tests/Nalu.Maui.Benchmarks && dotnet trace collect --format speedscope -- dotnet Tests/Nalu.Maui.Benchmarks/bin/Release/net10.0/Nalu.Maui.Benchmarks.dll --speedscope-virtualscrollflattened && speedscope *.speedscope.json && rm -rf *.speedscope.json *.nettrace
                 Console.WriteLine("Direct run");
 
                 var virtualScrollBenchmarks = new VirtualScrollFlattenedAdapterBenchmarks

@@ -2,10 +2,13 @@
 
     <PropertyGroup>
         <!-- Overridable (-p:TestAppTargetFrameworks=net10.0) so agents/CI on hosts without mobile
-             workloads can compile-check the harness. -->
-        <TestAppTargetFrameworks Condition="'$(TestAppTargetFrameworks)' == ''">net10.0;net10.0-android;net10.0-ios;net10.0-maccatalyst</TestAppTargetFrameworks>
+             workloads can compile-check the harness. net10 is the default harness runtime; the
+             net11 library builds are exercised by setting NaluTestAppNet=net11.0 (or passing a
+             net11 list here) — both resolve their own MauiVersion in Samples/Directory.Build.props. -->
+        <NaluTestAppNet Condition="'$(NaluTestAppNet)' == ''">net10.0</NaluTestAppNet>
+        <TestAppTargetFrameworks Condition="'$(TestAppTargetFrameworks)' == ''">$(NaluTestAppNet);$(NaluTestAppNet)-android;$(NaluTestAppNet)-ios;$(NaluTestAppNet)-maccatalyst</TestAppTargetFrameworks>
         <TargetFrameworks>$(TestAppTargetFrameworks)</TargetFrameworks>
-        <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
+        <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);$(NaluTestAppNet)-windows10.0.19041.0</TargetFrameworks>
 
         <!-- Note for MacCatalyst:
         The default runtime is maccatalyst-x64, except in Release config, in which case the default is maccatalyst-x64;maccatalyst-arm64.
@@ -14,7 +17,7 @@
         either BOTH runtimes must be indicated or ONLY macatalyst-x64. -->
         <!-- For example: <RuntimeIdentifiers>maccatalyst-x64;maccatalyst-arm64</RuntimeIdentifiers> -->
 
-        <OutputType Condition="$(TargetFramework) != 'net10.0'">Exe</OutputType>
+        <OutputType Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != ''">Exe</OutputType>
         <RootNamespace>Nalu.Maui.TestApp</RootNamespace>
         <SingleProject>true</SingleProject>
         <ImplicitUsings>enable</ImplicitUsings>
@@ -40,7 +43,10 @@
 
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
-        <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">21.0</SupportedOSPlatformVersion>
+        <!-- The Mac Catalyst 27 SDK (net11) refuses to compile an app manifest below 17.0; net10 keeps 15.0. -->
+        <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst' and $(TargetFramework.StartsWith('net11'))">17.0</SupportedOSPlatformVersion>
+        <!-- API 24 is the floor of .NET 11 for Android (XA4216); one value keeps both harness builds alike. -->
+        <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
         <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
     </PropertyGroup>
