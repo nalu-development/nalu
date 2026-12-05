@@ -3,8 +3,9 @@
     <PropertyGroup>
         <!-- Overridable (-p:TestAppTargetFrameworks=net10.0) so agents/CI on hosts without mobile
              workloads can compile-check the harness. net10 is the default harness runtime; the
-             net11 library builds are exercised by setting NaluTestAppNet=net11.0 (or passing a
-             net11 list here) — both resolve their own MauiVersion in Samples/Directory.Build.props. -->
+             net11 library builds are exercised by setting NaluTestAppNet=net11.0 — set it also
+             when passing a net11 list here, since the Windows head appended below follows it.
+             Each TFM resolves its own MauiVersion in Samples/Directory.Build.props. -->
         <NaluTestAppNet Condition="'$(NaluTestAppNet)' == ''">net10.0</NaluTestAppNet>
         <TestAppTargetFrameworks Condition="'$(TestAppTargetFrameworks)' == ''">$(NaluTestAppNet);$(NaluTestAppNet)-android;$(NaluTestAppNet)-ios;$(NaluTestAppNet)-maccatalyst</TestAppTargetFrameworks>
         <TargetFrameworks>$(TestAppTargetFrameworks)</TargetFrameworks>

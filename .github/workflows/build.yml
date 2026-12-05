@@ -71,18 +71,22 @@ jobs:
         with:
           fetch-depth: 0 # MinVer needs the full history (warnings are errors in Source/)
       # The SDK is 11 (global.json); the .NET 10 runtime is installed alongside it to run the
-      # net10.0 test hosts.
+      # net10.0 test hosts. 11.0.1xx, not 11.0.x: global.json only rolls forward inside its
+      # feature band and the workload set below is pinned to it, so a newer band has to be
+      # adopted in all three places at once rather than arrive here on its own.
       - name: "Setup .NET SDK"
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             10.0.x
-            11.0.x
+            11.0.1xx
       # Targeting every library at the plain net10.0/net11.0 TFMs only means no Android/Apple
       # workloads are needed at all — the whole unit suite compiles and runs on a bare Linux
       # runner, once per supported .NET version (Nalu.Maui.Test multi-targets both).
+      # LogFilePrefix, not LogFileName: one results file per .NET version (the logger appends the
+      # framework), where a fixed name would have the second run overwrite the first.
       - name: "Test Nalu.Maui.Test"
-        run: dotnet test Tests/Nalu.Maui.Test --configuration Release -p:AllTargetFrameworks='"net10.0;net11.0"' -p:ScaffoldTargetFrameworks='"net10.0;net11.0"' --collect:"XPlat Code Coverage" --logger "trx;LogFileName=Nalu.Maui.Test.trx" --results-directory ./Artefacts
+        run: dotnet test Tests/Nalu.Maui.Test --configuration Release -p:AllTargetFrameworks='"net10.0;net11.0"' -p:ScaffoldTargetFrameworks='"net10.0;net11.0"' --collect:"XPlat Code Coverage" --logger "trx;LogFilePrefix=Nalu.Maui.Test" --results-directory ./Artefacts
       - name: "Test Nalu.Maui.Navigation.SourceGenerators.Test"
         run: dotnet test Tests/Nalu.Maui.Navigation.SourceGenerators.Test --configuration Release --logger "trx;LogFileName=Nalu.Maui.Navigation.SourceGenerators.Test.trx" --results-directory ./Artefacts
       - name: "Test Nalu.Maui.Scaffold.SourceGenerators.Test"
@@ -109,7 +113,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
-            11.0.x
+            11.0.1xx
       - name: "Dotnet Tool Restore"
         run: dotnet tool restore
       # docfx.json pins TargetFramework/AllTargetFrameworks/ScaffoldTargetFrameworks to
@@ -145,7 +149,7 @@ jobs:
       - name: "Setup .NET SDK"
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.x
+          dotnet-version: 11.0.1xx
       - name: "Ensure workloads"
         run: dotnet workload install maui-android --version 11.0.100.1
       - name: "Validate tooling"
@@ -218,7 +222,7 @@ jobs:
       - name: "Setup .NET SDK"
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.x
+          dotnet-version: 11.0.1xx
       - name: "Ensure workloads"
         run: dotnet workload install maui-ios maui-maccatalyst --version 11.0.100.1
       - name: "Validate tooling"
@@ -260,7 +264,7 @@ jobs:
       - name: "Setup .NET SDK"
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.x
+          dotnet-version: 11.0.1xx
       - name: "Ensure workloads"
         run: dotnet workload install maui-windows --version 11.0.100.1
         shell: pwsh

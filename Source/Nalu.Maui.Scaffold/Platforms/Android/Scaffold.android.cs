@@ -339,10 +339,17 @@ public partial class Scaffold
     /// be left. The press goes down un-pumped instead: MAUI serves the delegates and, when none
     /// of them handles it, passes it on to the platform itself.
     /// </summary>
+    /// <remarks>
+    /// Only while this scaffold is its window's page: that is the page MAUI's claim is about. For
+    /// a scaffold hosted any other way MAUI's callback may well be off, and whatever else is
+    /// enabled down there would get the press with the app's delegates and its override never
+    /// asked — the scaffold keeps pumping them itself then, as it does on older MAUI.
+    /// </remarks>
     /// <returns>Whether the press was handed over; <see langword="false"/> leaves it with the caller.</returns>
     private bool TryLeaveBackToMaui()
     {
         if (!MauiClaimsBackForOverride
+            || !ReferenceEquals(Window?.Page, this)
             || _backCallback is not { Enabled: true } callback
             || Presenter is { HasOverlay: true }
             || HasPushedPages())

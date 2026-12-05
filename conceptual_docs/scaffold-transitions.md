@@ -144,8 +144,10 @@ windows included) switches to the new back dispatch and stops receiving the lega
   A Scaffold subclass that overrides `OnBackButtonPressed` is served the same way, at the same
   price: the override sees back at root pages too — return `true` to consume the press (an
   exit confirmation, say), call the base otherwise. (.NET MAUI 10.0.110 and later claim back
-  themselves for a window page with such an override. Each press is still offered to the
-  override and to the delegates once: at a root page the Scaffold leaves it to MAUI to ask.)
+  themselves for a window page with such an override. So that the override and the delegates
+  are not asked twice about one press, at a root page the Scaffold then leaves it to MAUI to
+  ask them — which MAUI does after any other back callback registered above its own has had
+  its turn, as in an app without a Scaffold.)
   `Scaffold` itself does not override `OnBackButtonPressed` — on those MAUI versions doing so
   would take the back-to-home preview away from every root page — so calling
   `SendBackButtonPressed()` on a plain Scaffold does nothing: pop through `INavigationService`.

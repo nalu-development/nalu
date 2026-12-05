@@ -15,7 +15,8 @@ public static class DisconnectHandlerHelper
     // [UnsafeAccessor("Microsoft.Maui.Platform.ViewExtensions", UnsafeAccessorKind.StaticMethod, Name = "OnUnloaded")]
     // internal static IDisposable OnUnloaded(IElement element, Action action)
 
-    // .NET9 we have to use reflection
+    // Reflection for now: unlike the accessor above, a method MAUI renames or removes leaves a null
+    // here and DisconnectHandlers falls back to a plain disconnect instead of throwing.
     private static readonly Func<IElement, Action, IDisposable>? _onUnloaded =
         typeof(Microsoft.Maui.Platform.ViewExtensions).GetMethod(
             "OnUnloaded",

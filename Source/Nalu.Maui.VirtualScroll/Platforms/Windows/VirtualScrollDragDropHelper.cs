@@ -186,7 +186,10 @@ internal class VirtualScrollDragDropHelper : IDisposable
         // Notify the adapter of the move
         _flattenedAdapter.OnAdapterChanged(
             new VirtualScrollChangeSet(
-                [
+                // An explicit array: a collection expression targeting IEnumerable<T> is
+                // rejected by the CsWinRT analyzer here (CsWinRT1032).
+                new[]
+                {
                     new VirtualScrollChange(
                         VirtualScrollChangeOperation.MoveItem,
                         currentSectionIndex,
@@ -194,7 +197,7 @@ internal class VirtualScrollDragDropHelper : IDisposable
                         sectionIndex,
                         itemIndex
                     )
-                ]
+                }
             )
         );
     }
