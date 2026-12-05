@@ -59,9 +59,54 @@ internal static class AppBackHooks
 /// in the app currently claims system back, how many back hooks the app has, and what the
 /// harness's own hook saw.
 /// </summary>
+/// <remarks>
+/// A press nobody consumes at a root page takes the app away, and what the interceptors saw of it
+/// with it: their counters are also written to disk, and the NEXT process shows what the one
+/// before it left there (<see cref="PreviousHookState"/>, <see cref="PreviousOverrideState"/>).
+/// Written synchronously: the test force-stops the app right after the press, and a write that
+/// is still queued (what MAUI's <c>Preferences</c> does) dies with the process.
+/// </remarks>
 internal sealed partial class RootBackProbe : ObservableObject
 {
+    private const string _hookStateKey = "RootBackHookState";
+    private const string _overrideStateKey = "RootBackOverrideState";
+
     public static RootBackProbe Instance { get; } = new();
+
+    private RootBackProbe()
+    {
+        // Read before anything in this process writes them: the harness resets the probe (and
+        // the stored counters with it) as soon as it opens.
+        PreviousHookState = ReadStored(_hookStateKey, "hook:none");
+        PreviousOverrideState = ReadStored(_overrideStateKey, "override:none");
+    }
+
+#if ANDROID
+    private static Android.Content.ISharedPreferences? Storage
+        => Android.App.Application.Context.GetSharedPreferences(nameof(RootBackProbe), Android.Content.FileCreationMode.Private);
+#endif
+
+    private static string ReadStored(string key, string fallback)
+    {
+#if ANDROID
+        return Storage?.GetString(key, fallback) ?? fallback;
+#else
+        return fallback;
+#endif
+    }
+
+    private static void Store(string key, string value)
+    {
+#if ANDROID
+        Storage?.Edit()?.PutString(key, value)?.Commit();
+#endif
+    }
+
+    /// <summary>What the back hook had seen when the previous process of the app ended.</summary>
+    public string PreviousHookState { get; }
+
+    /// <summary>What the scaffold's override had seen when the previous process of the app ended.</summary>
+    public string PreviousOverrideState { get; }
 
     private int _hookCalls;
     private int _hookConsumed;
@@ -108,6 +153,7 @@ internal sealed partial class RootBackProbe : ObservableObject
         }
 
         OverrideState = $"override:calls={_overrideCalls},consumed={_overrideConsumed}";
+        Store(_overrideStateKey, OverrideState);
 
         return consume;
     }
@@ -126,6 +172,7 @@ internal sealed partial class RootBackProbe : ObservableObject
         }
 
         HookState = $"hook:calls={_hookCalls},consumed={_hookConsumed}";
+        Store(_hookStateKey, HookState);
 
         return consume;
     }
@@ -155,6 +202,8 @@ internal sealed partial class RootBackProbe : ObservableObject
         ConsumeNextBack = false;
         HookState = "hook:calls=0,consumed=0";
         OverrideState = "override:calls=0,consumed=0";
+        Store(_hookStateKey, HookState);
+        Store(_overrideStateKey, OverrideState);
         OverlayState = "overlay:idle";
         CallbackState = "callbacks:unknown";
         Refresh();
@@ -232,6 +281,8 @@ public class RootBackHomePage : ContentPage
                 ProbeLabel("RootBackHookState", nameof(RootBackProbe.HookState)),
                 ProbeLabel("RootBackOverlayState", nameof(RootBackProbe.OverlayState)),
                 ProbeLabel("RootBackOverrideState", nameof(RootBackProbe.OverrideState)),
+                ProbeLabel("RootBackPreviousHookState", nameof(RootBackProbe.PreviousHookState)),
+                ProbeLabel("RootBackPreviousOverrideState", nameof(RootBackProbe.PreviousOverrideState)),
                 Exit("RootBackHomeExit")
             }
         };
@@ -426,7 +477,8 @@ public class RootBackTabsScaffold : RootBackScaffoldBase
 /// The same harness on a Scaffold whose own type intercepts back, the way an app does to ask
 /// "leave the app?" at a root page: an override of <c>OnBackButtonPressed</c>. It registers no
 /// back hook, yet it is owed the press at root pages all the same — the Scaffold has to keep
-/// claiming back there for the override to be reached at all.
+/// claiming back there for the override to be reached at all. (.NET MAUI 10.0.110 and later
+/// claim back for such a page too: there the press is MAUI's to deliver, once.)
 /// </summary>
 [UsedImplicitly]
 [TestPage("Scaffold Root Back Override Tests")]

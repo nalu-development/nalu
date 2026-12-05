@@ -125,6 +125,13 @@ same bundle id and `-allowProvisioningUpdates`.
   Catalyst 9225); different platforms can run simultaneously.
 - CI integration is deliberately postponed; tests run locally only.
 - Old Appium-based UITests were removed (July 2026) in favor of this setup.
+- `ScaffoldRootBackChromeTests` depends on the MAUI version: since **MAUI 10.0.110** (dotnet/maui#37729)
+  MAUI keeps its own `OnBackPressedCallback` enabled for any window page that overrides
+  `OnBackButtonPressed` outside MAUI. That is why `Scaffold` itself must NOT override it (root pages
+  would lose the system back-to-home preview), and why an app's Scaffold SUBCLASS that does is handed
+  to MAUI at root pages (`TryLeaveBackToMaui`: one pump per press, not two). The default TestApp pins
+  MAUI 10.0.100, which predates the rule — after touching Android back, run the class against a
+  newer MAUI too: `-p:MauiVersion=10.0.130` on the net10 build, or the net11 TestApp.
 
 ## General conventions
 
