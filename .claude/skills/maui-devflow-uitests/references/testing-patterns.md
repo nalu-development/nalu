@@ -154,6 +154,21 @@ Symptom → likely cause:
   `curl http://localhost:9223/api/v1/agent/capabilities` (the root `/` and `/json` return 404
   BY DESIGN and are not valid probes).
 - The red dot bottom-right on test pages is the harness ResetButton, not a DevFlow indicator.
+- Android keyboard tests fail on `'KeyboardOverlayKeyboardHeight' … Last value: 'kb:0'` → no
+  docked keyboard: the emulator has a hardware keyboard, so Gboard shows a floating toolbar that
+  reports no IME inset. `adb shell settings put secure show_ime_with_hard_keyboard 1`, THEN
+  `adb reboot` (the setting alone is not picked up), relaunch the app, dismiss Gboard's first-run
+  banner. A snapshot boot resets the setting.
+- A keyboard test that fails only on a busy machine → suspect DROPPED IME ANIMATION FRAMES, not
+  the test: surfaces are resized per keyboard frame, and a frame lost early turns a 25dp step
+  into a 180dp one. Host CPU load does not reproduce it on demand; the TestApp's
+  `SoftKeyboardFrameDropper` does (holds the UI thread in the animation's first moving frame and
+  reports how far the focused input lagged behind the keyboard) — see
+  `TallSheetBottomEntryRidesTheKeyboardWhenItsAnimationDropsFrames`.
+- Several unrelated tests of one class fail together with an empty visual tree or another
+  harness page's ids → the app was replaced under the run. `adb logcat -d | grep "Killing .*testapp"`
+  showing `stop … due to from pid` is an external force-stop (another session's `-t:Install`),
+  not a crash.
 
 ## Platform matrix discipline
 

@@ -53,12 +53,19 @@ internal static class ScaffoldFocusedInput
     /// revealing all of it would push the caret back off screen.
     /// A no-op when the rect is already visible, so it is safe to ask again.
     /// </summary>
+    /// <remarks>
+    /// NON-immediate, like the request an <c>EditText</c> makes for its own caret, and for a
+    /// reason: an immediate request is added ON TOP of a scroll the container is still animating
+    /// (<c>NestedScrollView</c> answers a resize with one), so the two overshoot the target
+    /// together. The non-immediate one replaces it — the container drops the animation it started
+    /// in the last 250ms and jumps, or starts a fresh one from where it is.
+    /// </remarks>
     public static void RequestCaretOnScreen(AView focus)
     {
         var caretBottom = CaretBottomPx(focus);
         var lineTop = Math.Max(0, caretBottom - CaretLineHeightPx(focus));
 
-        focus.RequestRectangleOnScreen(new Android.Graphics.Rect(0, lineTop, focus.Width, caretBottom), true);
+        focus.RequestRectangleOnScreen(new Android.Graphics.Rect(0, lineTop, focus.Width, caretBottom), false);
     }
 
     /// <summary>The height of the caret's line — a whole single-line input, one line of a multi-line one.</summary>
