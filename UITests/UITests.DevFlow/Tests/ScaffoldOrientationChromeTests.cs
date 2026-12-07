@@ -56,6 +56,53 @@ public class ScaffoldOrientationChromeTests(NaluApp app) : BaseUiTest(app), IAsy
     }
 
     /// <summary>
+    /// Every root the bar could not fit must be reachable in the overflow panel: each of its
+    /// items lies INSIDE the panel.
+    /// </summary>
+    /// <remarks>
+    /// The panel sits on the bar's axis, and the bar ignores side insets. Where a side inset
+    /// reaches the panel — a narrow window with a one-sided inset, as on the outer screen of a
+    /// foldable iPhone — a panel that lets MAUI re-apply the safe area when it is ARRANGED, after
+    /// being MEASURED without it, wraps the last slot of a full row onto a row it has no height
+    /// for: the item exists below the panel, unseen and untappable. A window without side insets
+    /// passes either way; run this on a device that has them to see it bite.
+    /// </remarks>
+    [Fact]
+    public async Task OverflowPanelKeepsEveryItemInsideItself()
+    {
+        // [More] is parked offscreen, like the roots it stands in for, while every root fits.
+        var more = await App.GetBoundsAsync("TabBarMoreButton");
+        Assert.SkipWhen(more.X < 0, "Every root fits the bar on this window: nothing overflows.");
+
+        await App.TapAsync("TabBarMoreButton");
+        var panel = await App.WaitForStableBoundsAsync("TabBarOverflowPanel");
+
+        var listed = 0;
+
+        foreach (var title in new[] { "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten" })
+        {
+            if (await App.FindElementAsync($"OverflowRow{title}") is null)
+            {
+                continue;
+            }
+
+            listed++;
+            var item = await App.GetBoundsAsync($"OverflowRow{title}");
+
+            item.X.Should().BeGreaterThanOrEqualTo(panel.X - 1, $"'{title}' starts inside the panel");
+            item.Right.Should().BeLessThanOrEqualTo(panel.Right + 1, $"'{title}' ends inside the panel");
+            item.Y.Should().BeGreaterThanOrEqualTo(panel.Y - 1, $"'{title}' is not above the panel");
+            item.Bottom.Should().BeLessThanOrEqualTo(panel.Bottom + 1, $"'{title}' is not on a row the panel has no room for");
+        }
+
+        listed.Should().BeGreaterThan(0, "the harness has more roots than a portrait bar fits");
+
+        // [More] toggles: the second tap closes the panel.
+        await App.TapAsync("TabBarMoreButton");
+        await App.WaitForElementGoneAsync("TabBarOverflowPanel");
+    }
+
+    /// <summary>
     /// A tab bar hidden by the current page is translated offscreen, not torn down. A rotation
     /// re-lays out the strip against a window of different proportions: it must stay offscreen,
     /// and come back at its resting frame once the page that hid it is popped.
@@ -147,9 +194,18 @@ public class ScaffoldOrientationChromeTests(NaluApp app) : BaseUiTest(app), IAsy
     /// A CENTERED popup is placed against the window: a shape change must re-resolve that
     /// placement, or the popup stays where the old window's centre used to be.
     /// </summary>
+    /// <remarks>
+    /// "Against the window" means its SAFE AREA, on both axes — and the side insets need not be
+    /// symmetric: Android's 3-button navigation bar moves to one side in landscape, and the outer
+    /// screen of a foldable iPhone keeps its status strip on one side in portrait. The expected
+    /// centre is therefore worked out from the insets the harness reports, not from the window
+    /// width alone (which is what made this fail on every device with a one-sided inset).
+    /// </remarks>
     [Fact]
     public async Task CenteredPopupRecentersOnTheNewWindow()
     {
+        var portraitInsets = await App.GetSafeAreaInsetsAsync();
+
         await App.TapAsync("ShowOrPopup");
 
         var portrait = await App.WaitForStableBoundsAsync("OrPopupContent");
@@ -161,19 +217,30 @@ public class ScaffoldOrientationChromeTests(NaluApp app) : BaseUiTest(app), IAsy
         portrait.Width.Should().BeApproximately(240, 2, "the popup takes its requested width");
         portrait.Height.Should().BeApproximately(180, 2, "and its requested height");
 
-        portrait.CenterX.Should().BeApproximately(portraitWidth / 2, 2, "a centered popup starts centered");
+        portrait.CenterX.Should().BeApproximately(SafeCenterX(portraitWidth, portraitInsets), 2, "a centered popup starts centered");
 
         await App.SetOrientationAsync(landscape: true);
 
         var (landscapeWidth, landscapeHeight) = await App.GetWindowSizeAsync();
         var landscape = await App.WaitForStableBoundsAsync("OrPopupContent");
 
-        landscape.CenterX.Should().BeApproximately(landscapeWidth / 2, 2, "and must re-center on the window it now sits in");
-        landscape.CenterY.Should().BeApproximately(landscapeHeight / 2, 20, "vertically too, allowing for the safe-area area it is centered within");
+        // The probe sits on the page under the scrim: the agent's tap is in-process and reaches it.
+        var landscapeInsets = await App.GetSafeAreaInsetsAsync();
+
+        landscape.CenterX.Should().BeApproximately(SafeCenterX(landscapeWidth, landscapeInsets), 2, "and must re-center on the window it now sits in");
+        landscape.CenterY.Should().BeApproximately(SafeCenterY(landscapeHeight, landscapeInsets), 2, "vertically too");
 
         await App.TapAsync("PopupScrim");
         await App.SetOrientationAsync(landscape: false);
     }
+
+    /// <summary>The horizontal centre of the window's safe area.</summary>
+    private static double SafeCenterX(double windowWidth, (double Left, double Top, double Right, double Bottom) insets)
+        => insets.Left + ((windowWidth - insets.Left - insets.Right) / 2);
+
+    /// <summary>The vertical centre of the window's safe area.</summary>
+    private static double SafeCenterY(double windowHeight, (double Left, double Top, double Right, double Bottom) insets)
+        => insets.Top + ((windowHeight - insets.Top - insets.Bottom) / 2);
 
     /// <summary>
     /// The overflow panel is DISMISSED by a shape change, not re-laid out: it is a transient menu
