@@ -43,6 +43,12 @@ public sealed class ScaffoldLayout : FrameLayout
     /// </summary>
     internal Func<bool>? OverlayOwnsKeyboard { get; set; }
 
+    /// <summary>
+    /// The soft-keyboard policy of the surface that OWNS the keyboard: the topmost presented
+    /// sheet/popup's, the current page's otherwise (resolved by the presenter, read live).
+    /// </summary>
+    internal Func<ScaffoldKeyboardMode>? KeyboardOwnerMode { get; set; }
+
     /// <summary>The keyboard overlap (px) the PAGE reacts to: 0 while an overlay owns the keyboard.</summary>
     internal int PageKeyboardOverlapPx => OverlayOwnsKeyboard?.Invoke() == true ? 0 : ImeBottomInsetPx;
 
@@ -97,6 +103,8 @@ public sealed class ScaffoldLayout : FrameLayout
     /// surfaces. Only Pan owners are re-applied (Resize is handled by the platform: the resized
     /// scroll containers reveal the caret themselves). Idempotent by construction — a re-placement
     /// moves the caret once, the next pass sees no change.
+    /// The same pass is where a Resize owner's focused input is kept in view while the keyboard
+    /// is still coming up (<see cref="RevealFocusedInputWhileKeyboardRises"/>).
     /// </summary>
     private sealed class CaretFollowListener(ScaffoldLayout owner) : Java.Lang.Object, ViewTreeObserver.IOnGlobalLayoutListener
     {
@@ -116,6 +124,8 @@ public sealed class ScaffoldLayout : FrameLayout
 
                 return;
             }
+
+            layout.RevealFocusedInputWhileKeyboardRises();
 
             var caretBottom = ScaffoldFocusedInput.CaretBottomInWindowPx(layout.Context!);
 
@@ -223,6 +233,9 @@ public sealed class ScaffoldLayout : FrameLayout
 
     private bool _imeAnimating;
 
+    /// <summary>Whether the latest change of <see cref="ImeBottomInsetPx"/> was an increase: the keyboard is coming up (or getting taller).</summary>
+    private bool _imeGrowing;
+
     private void UpdateImeInset(WindowInsetsCompat? insets)
     {
         if (insets is null)
@@ -235,6 +248,7 @@ public sealed class ScaffoldLayout : FrameLayout
 
         if (value != ImeBottomInsetPx)
         {
+            _imeGrowing = value > ImeBottomInsetPx;
             ImeBottomInsetPx = value;
             (PageLayer as ScaffoldPageLayerLayout)?.ApplyKeyboard();
             KeyboardInsetsChanged?.Invoke();
@@ -297,25 +311,62 @@ public sealed class ScaffoldLayout : FrameLayout
     }
 
     /// <summary>
-    /// Re-asks the platform to reveal the focused input once the keyboard has SETTLED, in Resize
-    /// mode only.
+    /// Keeps the focused input of a Resize owner in view WHILE the keyboard comes up: after every
+    /// layout pass of the keyboard animation, the platform is asked again to reveal it.
+    /// </summary>
+    /// <remarks>
+    /// Resize leans on the platform — a scroll container that shrinks keeps its focused child in
+    /// view by itself — but that was built for ONE resize, and the owner is resized on every frame
+    /// of the keyboard animation. <c>NestedScrollView</c> (MAUI's <c>ScrollView</c>) follows a
+    /// resize only when the focused child was inside the viewport at the PREVIOUS height, and
+    /// answers the first one with a 250ms animated scroll: when the next frame arrives before
+    /// that scroll has caught up, the child is no longer "visible at the old height" and the
+    /// container stops following for good. That takes nothing more than a first step taller than
+    /// the room between the input's top and the viewport's bottom, and the keyboard travels up to
+    /// 71dp per frame at 60Hz: one dropped frame early in the animation is enough. Measured on the
+    /// harness (tall sheet, entry at the bottom of the scroll content with 50dp of such room,
+    /// keyboard 336dp): a first step of 180dp instead of the usual 25dp left the content scrolled
+    /// by 173dp of the 281dp it needed, and the entry 108dp under the keyboard for as long as it
+    /// stayed up.
+    /// Asking after each pass closes that gap before the next frame measures it: the request is
+    /// the platform's non-immediate one, which a <c>NestedScrollView</c> that scrolled within the
+    /// last 250ms serves by dropping its animation and jumping to the target — so the input rides
+    /// the keyboard's top edge instead of chasing it. A no-op when the caret is already in view.
+    /// Only while the keyboard GROWS: on its way down nothing gets covered, and an input the user
+    /// has scrolled away from must not be dragged back by dismissing the keyboard.
+    /// </remarks>
+    private void RevealFocusedInputWhileKeyboardRises()
+    {
+        if (_imeAnimating
+            && _imeGrowing
+            && KeyboardOwnerMode?.Invoke() == ScaffoldKeyboardMode.Resize
+            && Context?.GetActivity()?.CurrentFocus is { } focus)
+        {
+            ScaffoldFocusedInput.RequestCaretOnScreen(focus);
+        }
+    }
+
+    /// <summary>
+    /// Re-asks the platform to reveal the focused input once the keyboard has SETTLED, when the
+    /// surface that owns the keyboard — page, sheet or popup — is in Resize mode.
     /// </summary>
     /// <remarks>
     /// Resize leans on the platform: a scroll container reveals the focused child itself. It does
-    /// so ONCE though, when focus arrives — and on Android that is before the IME insets have
-    /// finished arriving, because MAUI's window listener gates dispatches for the length of the
-    /// keyboard animation. The container therefore reveals against its pre-resize height and
-    /// stops short: measured on the harness, a focused entry settled 19dp BELOW the keyboard's
-    /// top edge and stayed there. Nothing else asks again — the caret follower deliberately
-    /// leaves Resize to the platform, and no layout pass re-runs a reveal.
+    /// so when focus arrives though — and on Android that is before the IME insets have finished
+    /// arriving, because MAUI's window listener gates dispatches for the length of the keyboard
+    /// animation. The container therefore reveals against its pre-resize height and stops short:
+    /// measured on the harness, a focused entry settled 19dp BELOW the keyboard's top edge and
+    /// stayed there. <see cref="RevealFocusedInputWhileKeyboardRises"/> asks again on the way,
+    /// but the animation's end clears the "moving" state before the layout pass that carries the
+    /// final size has run, so this is what has the last word — the caret follower deliberately
+    /// leaves Resize to the platform, and no later layout pass re-runs a reveal.
     /// Posted, because the container has to know its new size before it can work out how far to
     /// scroll, and requesting a rect that is already visible does nothing.
     /// </remarks>
     private void RevealFocusedInputAfterResize()
     {
         if (ImeBottomInsetPx <= 0
-            || OverlayOwnsKeyboard?.Invoke() == true
-            || PageKeyboardMode?.Invoke() != ScaffoldKeyboardMode.Resize
+            || KeyboardOwnerMode?.Invoke() != ScaffoldKeyboardMode.Resize
             || Context?.GetActivity()?.CurrentFocus is not { } focus)
         {
             return;

@@ -47,7 +47,15 @@ been resized:
 
 - **Android** — `EditText` asks its ancestors to bring the caret on screen every time the caret
   moves (`adjustResize` semantics): entries and editors, single- or multi-line, are revealed and
-  the caret line follows typing in any scroll container.
+  the caret line follows typing in any scroll container. A scroll container also follows its
+  focused input when it shrinks, but that was designed for one resize, and under `Resize` the
+  surface shrinks on every frame of the keyboard animation: a `ScrollView` that falls one step
+  behind (a dropped frame is enough) stops following and leaves the input under the keyboard. So
+  while the keyboard comes up the scaffold repeats the platform's own request
+  (`requestRectangleOnScreen` for the caret line) after each layout pass, and once more when the
+  keyboard has settled — on pages, sheets and popups alike. The focused input rides the keyboard's
+  top edge on its way up; nothing is requested while the keyboard goes away, so dismissing it
+  never drags back an input the user has scrolled away from.
 - **iOS** — UIKit reveals a `UITextField` (`Entry`) through its ancestor scroll views by itself. A
   `UITextView` (`Editor`) only gets the same treatment when it cannot scroll on its own; MAUI leaves
   `scrollEnabled` on for auto-sizing editors, so UIKit "scrolls the caret into view" inside the
@@ -229,7 +237,8 @@ decisions (visibility, alternate layouts), not to add more padding.
 ## Testing & troubleshooting
 
 - The TestApp harness page **"Scaffold Keyboard Overlay Tests"** exercises every combination
-  (page Resize/Pan/None, sheets, tall sheets, centered/anchored/pan popups, `KeyboardBinding` probes) and the
+  (page Resize/Pan/None, sheets, tall sheets — also with the keyboard animation made to drop
+  frames on Android —, centered/anchored/pan popups, `KeyboardBinding` probes) and the
   `ScaffoldKeyboardOverlayChromeTests` suite asserts the geometry against a platform probe of the
   keyboard's real overlap (`SoftKeyboardProbe.CreateHeightLabel`). **"Scaffold Keyboard Content
   Tests"** + `ScaffoldKeyboardContentTests` cover entries and growing multi-line editors inside a
