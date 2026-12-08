@@ -200,6 +200,7 @@ internal sealed class ScaffoldPresenter(Scaffold scaffold) : IScaffoldPresenter,
         // ...and re-measure popups/sheets whose content changed size, in the container's measure pass.
         platformView.OverlayMeasurePass ??= () => MeasureDirtyOverlays(platformView, platformView.Context!);
         platformView.OverlayOwnsKeyboard ??= () => KeyboardOwner is not null;
+        platformView.KeyboardOwnerMode ??= () => KeyboardOwner?.Request.KeyboardMode ?? scaffold.ResolvePageKeyboardMode(_currentPage);
 
         var stack = root.NavigationStack;
         var targetPage = stack.PushedPages.Count > 0 ? stack.PushedPages[^1].Page : stack.RootPage;

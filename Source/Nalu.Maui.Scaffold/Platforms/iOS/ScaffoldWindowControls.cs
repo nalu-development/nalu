@@ -50,8 +50,9 @@ internal static class ScaffoldWindowControls
     /// </summary>
     private static bool IsActive(UIView view)
     {
-        // iPadOS 26 is where windowing (and these controls) begins, and only on iPad.
-        if (!OperatingSystem.IsIOSVersionAtLeast(26) || UIDevice.CurrentDevice.UserInterfaceIdiom != UIUserInterfaceIdiom.Pad)
+        // iPadOS 26 is where windowing (and these controls) begins, and only on iPad. The idiom is
+        // read from the view's own traits — the environment it is rendered in — not from the device.
+        if (!OperatingSystem.IsIOSVersionAtLeast(26) || view.TraitCollection.UserInterfaceIdiom != UIUserInterfaceIdiom.Pad)
         {
             return false;
         }

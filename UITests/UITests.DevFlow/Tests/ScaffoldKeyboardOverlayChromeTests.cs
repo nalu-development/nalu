@@ -153,6 +153,50 @@ public class ScaffoldKeyboardOverlayChromeTests(NaluApp app) : BaseUiTest(app), 
         back.Bottom.Should().BeApproximately(windowHeight, 1);
     }
 
+    /// <summary>
+    /// The same sheet with the keyboard animation made to DROP its early frames (the harness holds
+    /// the UI thread in the animation's first moving frame — <c>SoftKeyboardFrameDropper</c>), so
+    /// the sheet's content area loses most of the keyboard's height in one step instead of ~25dp.
+    /// </summary>
+    /// <remarks>
+    /// That single step is what used to strand the entry: <c>NestedScrollView</c> keeps its focused
+    /// child in view across a resize only when the child was inside the viewport at the previous
+    /// height, and starts with an animated scroll — one step taller than the room under the entry
+    /// and it stops following for the rest of the animation (the entry ended 108dp under a 336dp
+    /// keyboard). A busy machine produced it at random; this produces it on demand.
+    /// Android only: the dropper hooks the window-insets animation.
+    /// </remarks>
+    [Fact]
+    public async Task TallSheetBottomEntryRidesTheKeyboardWhenItsAnimationDropsFrames()
+    {
+        var platform = await App.GetPlatformAsync();
+        Assert.SkipWhen(!platform.Contains("android", StringComparison.OrdinalIgnoreCase), "Android-only: the frame dropper hooks the window-insets animation.");
+
+        var (_, windowHeight) = await App.GetWindowSizeAsync();
+
+        await App.TapAsync("ShowKeyboardTallSheetDroppedFramesButton");
+        await App.WaitForTextAsync("KeyboardOverlayState", "overlay:open");
+        await App.WaitForTextAsync("KeyboardFrameDropState", "drop:armed");
+        await App.WaitForStableBoundsAsync(_sheetId);
+
+        var keyboard = await RaiseKeyboardAsync("KeyboardTallSheetBottomEntry");
+        var padded = await App.WaitForStableBoundsAsync(_sheetId);
+
+        // The frames really were dropped, and the entry never fell behind the keyboard's top edge
+        // while it moved: the harness measures, at the start of every frame, how far the entry's
+        // bottom sits below the keyboard as the previous frame left them (0 = it rode the edge).
+        // The stranded entry lagged 232..263dp here.
+        const string donePrefix = "drop:done lag:";
+        var done = await App.WaitForTextMatchAsync("KeyboardFrameDropState", text => text is not null && text.StartsWith(donePrefix, StringComparison.Ordinal));
+        var lag = double.Parse(done![donePrefix.Length..], System.Globalization.CultureInfo.InvariantCulture);
+        lag.Should().BeLessThanOrEqualTo(16, "the focused entry rides the keyboard's top edge frame by frame");
+
+        var bottomEntry = await App.WaitForBoundsAsync("KeyboardTallSheetBottomEntry", b => b.Bottom <= windowHeight - keyboard + 1 && b.Y >= padded.Y);
+        bottomEntry.Bottom.Should().BeLessThanOrEqualTo(windowHeight - keyboard + 1, "the focused entry is above the keyboard");
+
+        await LowerKeyboardAsync("KeyboardTallSheetHideButton", _sheetId);
+    }
+
     [Fact]
     public async Task CenteredPopupRecentersInTheAreaAboveTheKeyboard()
     {

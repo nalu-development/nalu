@@ -34,6 +34,12 @@ public class KeyboardOverlayHomePage : ContentPage
         var showTallSheetButton = new Button { Text = "Show tall entry sheet", AutomationId = "ShowKeyboardTallSheetButton", FontSize = 12 };
         showTallSheetButton.Clicked += async (_, _) => await ShowTallEntrySheetAsync();
 
+        // The same sheet, with the keyboard animation made to lose its early frames (Android): the
+        // sheet then takes most of the keyboard in ONE step, which is where a scroll container
+        // stops following its focused entry. See SoftKeyboardFrameDropper.
+        var showTallSheetDroppedFramesButton = new Button { Text = "Show tall entry sheet (dropped keyboard frames)", AutomationId = "ShowKeyboardTallSheetDroppedFramesButton", FontSize = 12 };
+        showTallSheetDroppedFramesButton.Clicked += async (_, _) => await ShowTallEntrySheetAsync(dropKeyboardFrames: true);
+
         var showPopupButton = new Button { Text = "Show entry popup", AutomationId = "ShowKeyboardPopupButton", FontSize = 12 };
         showPopupButton.Clicked += async (_, _) => await ShowEntryPopupAsync(anchor: null);
 
@@ -58,11 +64,13 @@ public class KeyboardOverlayHomePage : ContentPage
                 new Label { Text = "Keyboard overlays", AutomationId = "KeyboardOverlayHomePage", FontSize = 22, FontAttributes = FontAttributes.Bold },
                 showSheetButton,
                 showTallSheetButton,
+                showTallSheetDroppedFramesButton,
                 showPopupButton,
                 showPanSheetButton,
                 showPanPopupButton,
                 SoftKeyboardProbe.CreateLabel("KeyboardOverlayKeyboardProbe"),
                 SoftKeyboardProbe.CreateHeightLabel("KeyboardOverlayKeyboardHeight"),
+                SoftKeyboardFrameDropper.CreateLabel("KeyboardFrameDropState"),
                 _state,
                 exitButton
             }
@@ -182,7 +190,7 @@ public class KeyboardOverlayHomePage : ContentPage
     /// takes — a ScrollView with filler and a SECOND entry at the very bottom — so the reduced
     /// content area keeps that entry reachable by scrolling.
     /// </summary>
-    private async Task ShowTallEntrySheetAsync()
+    private async Task ShowTallEntrySheetAsync(bool dropKeyboardFrames = false)
     {
         var filler = new VerticalStackLayout { Spacing = 0 };
 
@@ -211,6 +219,12 @@ public class KeyboardOverlayHomePage : ContentPage
                 InitialDetent = 0
             }
         );
+
+        if (dropKeyboardFrames)
+        {
+            // 60ms into a ~285ms animation: the next frame arrives with the keyboard more than half-way up.
+            SoftKeyboardFrameDropper.DropEarlyFramesOfNextKeyboardAnimation(TimeSpan.FromMilliseconds(60));
+        }
 
         _state.Text = _overlay.IsOpen ? "overlay:open" : "overlay:failed";
         ObserveClose(_overlay);
