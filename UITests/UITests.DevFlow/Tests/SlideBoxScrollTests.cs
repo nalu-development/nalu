@@ -90,7 +90,10 @@ public class SlideBoxScrollTests(NaluApp app) : BaseUiTest(app), IAsyncLifetime
         await App.WaitForElementAsync("NestedTopA");
 
         // A real upward drag started over the inner scrollable: the scrollable takes it...
-        await App.AndroidRealSwipeAsync("NestedScrollA", 0, -250, durationMs: 300);
+        // (stepped by position, like the horizontal one below: how far it scrolls must not depend
+        // on whether the UI thread kept up with a timed swipe)
+        var scroll = await App.WaitForStableBoundsAsync("NestedScrollA");
+        await App.AndroidRealDragAtPointAsync(scroll.CenterX, scroll.CenterY, 0, -250);
 
         await App.WaitForTextMatchAsync("NestedScrollLabel", t => t is not null && t.StartsWith("A:", StringComparison.Ordinal) && t != "A:0");
         (await App.GetDoublePropertyAsync("NestedScrollA", "ScrollY")).Should().BeGreaterThan(50);
@@ -111,7 +114,16 @@ public class SlideBoxScrollTests(NaluApp app) : BaseUiTest(app), IAsyncLifetime
         Assert.SkipWhen(!await IsAndroidAsync(), "Real touch physics are injected host-side via adb.");
 
         await App.WaitForElementAsync("NestedTopA");
-        await App.AndroidRealSwipeAsync("NestedScrollA", -250, 0, durationMs: 300);
+
+        // A drag stepped by POSITION, not an `input swipe`: the box settles on how far the finger
+        // went, and a time-stepped swipe loses its whole travel when the UI thread stalls under
+        // it (see AndroidRealDragAtPointAsync) — the box then springs back from a few dp and this
+        // test read "Index:0", run after run late in a long session and never on a fresh app.
+        // Started right of centre so that the finger stays on the display to the end: 250dp is
+        // more than half of a phone's width.
+        var scroll = await App.WaitForStableBoundsAsync("NestedScrollA");
+        scroll.Width.Should().BeGreaterThan(300, "the drag below needs 250dp of room inside the slide");
+        await App.AndroidRealDragAtPointAsync(scroll.X + scroll.Width - 40, scroll.CenterY, -250, 0);
 
         await App.WaitForTextAsync("NestedIndexLabel", "Index:1");
         await App.WaitForElementAsync("NestedTopB");

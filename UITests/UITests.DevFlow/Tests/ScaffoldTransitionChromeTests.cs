@@ -140,9 +140,21 @@ public class ScaffoldTransitionChromeTests(NaluApp app) : BaseUiTest(app), IAsyn
             await App.TapAsync("PushTransitionDetail");
             await WaitDisplayedAsync("TransitionDetailPage");
             await App.TapAsync("PopTransitionDetail");
+
+            // The pop is over when the detail page has LEFT THE TREE. "The grid is displayed" is
+            // already true while the pop is in flight — the grid sits under the page that is
+            // leaving — and so is "the detail page is displayed" for that leaving page. Waiting on
+            // either let the next round trip start mid-pop: Nalu drops a navigation requested
+            // while another one is running, and the Pop button the test had just resolved was
+            // gone by the time it was tapped ("Tap on 'PopTransitionDetail' failed", one run in
+            // five). With the old page gone, the next "detail displayed" can only be a NEW page.
+            await App.WaitForElementGoneAsync("TransitionDetailPage");
             await WaitDisplayedAsync("TransitionGridPage");
         }
 
+        // Three real round trips later: back on the grid, nothing of the detail page left behind,
+        // and the source hero restored.
+        (await App.FindElementAsync("TransitionDetailPage")).Should().BeNull();
         (await App.WaitForElementAsync("GridHeroImage")).IsVisible.Should().BeTrue();
     }
 }

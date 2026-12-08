@@ -555,7 +555,11 @@ public sealed class NaluApp : IAsyncLifetime
 
         // axe resolves the element by accessibilityIdentifier (MAUI's AutomationId), so no
         // coordinate math — and no exposure to the decimal-comma mangling coordinates suffer.
-        await RunProcessAsync("axe", $"tap --id {automationId} --udid {await GetBootedSimulatorUdidAsync().ConfigureAwait(false)}").ConfigureAwait(false);
+        // "physical" = a touch down + up. axe's default for a plain element is its "simulator tap",
+        // which reports success but is not delivered while the software keyboard is up (seen on
+        // iOS 27.2 with axe 1.8.0: not even a keyboard key receives it) — and the keyboard being up
+        // is exactly when the tap-to-dismiss tests need it.
+        await RunProcessAsync("axe", $"tap --id {automationId} --tap-style physical --udid {await GetBootedSimulatorUdidAsync().ConfigureAwait(false)}").ConfigureAwait(false);
     }
 
     /// <summary>
@@ -668,6 +672,49 @@ public sealed class NaluApp : IAsyncLifetime
         var y2 = (int)Math.Round((startYDp + deltaYDp) * scale);
 
         await RunAdbAsync($"shell input swipe {x1} {y1} {x2} {y2} {durationMs}").ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A REAL drag from an explicit window point (dp), stepped by POSITION: discrete
+    /// <c>input motionevent</c> waypoints in a single adb shell invocation, released where the
+    /// last one left the finger. Use it when the outcome depends on HOW FAR the finger travelled.
+    /// </summary>
+    /// <remarks>
+    /// <c>input swipe</c> (<see cref="AndroidRealSwipeAtPointAsync"/>) is stepped by TIME: it
+    /// injects "where the finger should be by now" until its duration has elapsed, waiting for
+    /// the app after each event. When the app's UI thread stalls on one of them, the clock runs
+    /// out and nothing is left to send but the UP at the destination — the app sees DOWN, one
+    /// small MOVE, UP. A view that settles a drag by its last MOVE (as a real finger's stream
+    /// allows: the platform always delivers the final position as a MOVE) then judges a drag
+    /// that never left its starting point. That is not hypothetical: late in a full-suite run
+    /// the app holds thousands of views and every managed GC freezes its UI thread for the best
+    /// part of a second — longer than the whole swipe.
+    /// Waypoints cannot be skipped: each is injected however long the app took over the last.
+    /// The per-command latency paces the drag, so it is a slow one — judged on distance, not as
+    /// a flick.
+    /// </remarks>
+    public async Task AndroidRealDragAtPointAsync(double startXDp, double startYDp, double deltaXDp, double deltaYDp, int moveSteps = 5)
+    {
+        var scale = await GetAndroidDisplayScaleAsync().ConfigureAwait(false);
+
+        // Integral device pixels only (the transport decimal-comma-mangles fractions on it-IT hosts).
+        var fromX = (int)Math.Round(startXDp * scale);
+        var fromY = (int)Math.Round(startYDp * scale);
+        var toX = (int)Math.Round((startXDp + deltaXDp) * scale);
+        var toY = (int)Math.Round((startYDp + deltaYDp) * scale);
+
+        var script = new System.Text.StringBuilder($"shell input motionevent DOWN {fromX} {fromY}");
+
+        for (var step = 1; step <= moveSteps; step++)
+        {
+            var x = fromX + ((toX - fromX) * step / moveSteps);
+            var y = fromY + ((toY - fromY) * step / moveSteps);
+            script.Append($" ; input motionevent MOVE {x} {y}");
+        }
+
+        script.Append($" ; input motionevent UP {toX} {toY}");
+
+        await RunAdbAsync(script.ToString()).ConfigureAwait(false);
     }
 
     private async Task<double> GetAndroidDisplayScaleAsync()
