@@ -149,7 +149,10 @@ internal class VirtualScrollFlattenedAdapter : IVirtualScrollFlattenedAdapter, I
         }
     }
 
-    private IEnumerable<VirtualScrollFlattenedChange> ConvertChange(VirtualScrollChange change)
+    // The Convert* methods return ARRAYS on purpose: a collection expression whose target is a
+    // read-only interface (IEnumerable<T>) gets a compiler-synthesized collection type, which the
+    // CsWinRT analyzer rejects on the Windows TFMs of an AOT-compatible library (CsWinRT1032).
+    private VirtualScrollFlattenedChange[] ConvertChange(VirtualScrollChange change)
     {
         if (change.Operation == VirtualScrollChangeOperation.Reset)
         {
@@ -165,7 +168,7 @@ internal class VirtualScrollFlattenedAdapter : IVirtualScrollFlattenedAdapter, I
         return ConvertItemChange(change);
     }
 
-    private IEnumerable<VirtualScrollFlattenedChange> ConvertSectionChange(VirtualScrollChange change)
+    private VirtualScrollFlattenedChange[] ConvertSectionChange(VirtualScrollChange change)
     {
         switch (change.Operation)
         {
@@ -287,7 +290,7 @@ internal class VirtualScrollFlattenedAdapter : IVirtualScrollFlattenedAdapter, I
         }
     }
 
-    private IEnumerable<VirtualScrollFlattenedChange> ConvertItemChange(VirtualScrollChange change)
+    private VirtualScrollFlattenedChange[] ConvertItemChange(VirtualScrollChange change)
     {
         switch (change.Operation)
         {
@@ -888,7 +891,7 @@ internal class VirtualScrollFlattenedAdapter : IVirtualScrollFlattenedAdapter, I
         _flattenedLength += itemCountDelta;
     }
 
-    private static IEnumerable<VirtualScrollFlattenedChange> ConvertReplaceSectionToFlattenedChanges(
+    private static VirtualScrollFlattenedChange[] ConvertReplaceSectionToFlattenedChanges(
         int startFlattenedIndex,
         int oldFlattenedCount,
         int newFlattenedCount)

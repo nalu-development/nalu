@@ -51,6 +51,16 @@ public static class RestoreAutoNavSupport
     private const string _armedAtKey = "RestoreAutoNavArmedAt";
     private static readonly DateTime _processStartUtc = DateTime.UtcNow;
 
+    // Explicit on purpose: without a static constructor the type is beforefieldinit and the
+    // runtime may run the field initializer as late as the first READ of _processStartUtc.
+    // CoreCLR (the iOS runtime from .NET 11) does exactly that — the first read happens after
+    // Arm(), so the arming session itself looked like "a process started after arming" and fired
+    // (and disarmed) the scenario before the relaunch. With the constructor the timestamp is taken
+    // before any member runs, Arm() included.
+    static RestoreAutoNavSupport()
+    {
+    }
+
     public static void Arm() => Preferences.Default.Set(_armedAtKey, DateTime.UtcNow);
 
     public static void Disarm() => Preferences.Default.Remove(_armedAtKey);

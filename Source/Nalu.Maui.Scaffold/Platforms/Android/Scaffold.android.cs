@@ -1,3 +1,4 @@
+using System.Reflection;
 using AndroidX.Activity;
 using AndroidX.AppCompat.App;
 using Microsoft.Maui.LifecycleEvents;
@@ -11,7 +12,12 @@ public partial class Scaffold
     private bool _backCallbackRegistered;
     private bool? _hasAppBackPressedDelegates;
     private bool? _overridesBackButtonPressed;
-    private bool _pumpingBackDelegates;
+    private bool? _mauiClaimsBackForOverride;
+
+    // Page.HasBackButtonPressedOverride: internal to .NET MAUI, and only there since 10.0.110
+    // (dotnet/maui#37729) — null on the versions before it.
+    private static readonly PropertyInfo? _mauiHasBackButtonPressedOverride =
+        typeof(Page).GetProperty("HasBackButtonPressedOverride", BindingFlags.Instance | BindingFlags.NonPublic);
 
     /// <summary>
     /// Whether the APP registered <see cref="AndroidLifecycle.OnBackPressed"/> lifecycle
@@ -20,28 +26,45 @@ public partial class Scaffold
     /// </summary>
     /// <remarks>
     /// "The app" excludes .NET MAUI: it registers a delegate of its own in EVERY app (the one that
-    /// forwards the press to the window, see <see cref="OnBackButtonPressed"/>), so "is anything
-    /// registered" is always true and says nothing. That delegate is told apart by where it is
-    /// declared — MAUI's core assembly, the one the lifecycle service itself lives in. It has
-    /// nothing to do at a root page, where the window hands the press to this scaffold and the
-    /// scaffold has nothing to pop — unless the app took that method over, see
+    /// forwards the press to the window, which asks its page: <c>OnBackButtonPressed</c>), so "is
+    /// anything registered" is always true and says nothing. That delegate is told apart by where
+    /// it is declared — MAUI's core assembly, the one the lifecycle service itself lives in. Under
+    /// a scaffold it has nothing to do: the window's page is the scaffold, which leaves that
+    /// method to MAUI's default — not handled — unless the app took it over, see
     /// <see cref="OverridesBackButtonPressed"/>.
     /// </remarks>
     private bool HasAppBackPressedLifecycleDelegates
         => _hasAppBackPressedDelegates ??= FindAppBackPressedLifecycleDelegate();
 
     /// <summary>
-    /// Whether this scaffold's own type overrides <see cref="OnBackButtonPressed"/>: the app
-    /// intercepting back on the scaffold itself — an exit confirmation at a root page, say. That
-    /// override is only ever reached through MAUI's delegate, which only this scaffold's callback
-    /// pumps: like an app delegate, it is owed the press at root pages too.
+    /// Whether this scaffold's type overrides <c>OnBackButtonPressed</c>: the app intercepting
+    /// back on the scaffold itself — an exit confirmation at a root page, say. The
+    /// <see cref="Scaffold"/> class deliberately does not (see the note on system back in
+    /// <c>Scaffold.cs</c>), so an override is always the app's. It is reached through MAUI's
+    /// delegate, which under a scaffold is pumped by this callback: like an app delegate, it is
+    /// owed the press at root pages too.
     /// </summary>
     /// <remarks>
     /// Asked of a delegate rather than of the type: binding one to a virtual method resolves the
     /// most derived override, with no reflection over a type the trimmer knows nothing about.
     /// </remarks>
     private bool OverridesBackButtonPressed
-        => _overridesBackButtonPressed ??= new Func<bool>(OnBackButtonPressed).Method.DeclaringType != typeof(Scaffold);
+        => _overridesBackButtonPressed ??= new Func<bool>(OnBackButtonPressed).Method.DeclaringType != typeof(Page);
+
+    /// <summary>
+    /// Whether .NET MAUI itself keeps system back claimed for this scaffold. Since 10.0.110 it
+    /// does for every window page that overrides <c>OnBackButtonPressed</c> outside MAUI: its own
+    /// back callback then stays enabled at all times, and a press that reaches it runs the very
+    /// delegates <see cref="InvokeBackPressedLifecycleDelegates"/> pumps — the override among
+    /// them, through MAUI's own delegate.
+    /// </summary>
+    /// <remarks>
+    /// MAUI's verdict is read from MAUI: the versions without that rule lack the member, and
+    /// never claim back under a scaffold. It is a private member all the same, so nothing is
+    /// decided on it alone — see <see cref="TryLeaveBackToMaui"/>.
+    /// </remarks>
+    private bool MauiClaimsBackForOverride
+        => _mauiClaimsBackForOverride ??= OverridesBackButtonPressed && _mauiHasBackButtonPressedOverride?.GetValue(this) is true;
 
     private static bool FindAppBackPressedLifecycleDelegate()
     {
@@ -67,10 +90,11 @@ public partial class Scaffold
     /// Gives the app's <see cref="AndroidLifecycle.OnBackPressed"/> delegates the same
     /// first-chance MAUI's own activity gives them (OR-ing their handled results), because
     /// under the Scaffold MAUI's callback — the only other caller of those delegates — is
-    /// permanently disabled (its window reports CanConsumeBackNavigation=false for non-Shell
-    /// content). Without this, libraries that close their popups from that hook never hear
-    /// about back at all on predictive-back devices, where the legacy KEYCODE_BACK path that
-    /// used to reach them no longer exists.
+    /// disabled (its window reports CanConsumeBackNavigation=false for content that is neither a
+    /// Shell nor a navigation page; the one exception is <see cref="MauiClaimsBackForOverride"/>).
+    /// Without this, libraries that close their popups from that hook never hear about back at
+    /// all on predictive-back devices, where the legacy KEYCODE_BACK path that used to reach
+    /// them no longer exists.
     /// </summary>
     private bool InvokeBackPressedLifecycleDelegates()
     {
@@ -89,21 +113,14 @@ public partial class Scaffold
         var handled = false;
 
         // One of these delegates is MAUI's own (every MAUI app has it): it forwards the press to
-        // the window, which hands it to this very page — see OnBackButtonPressed. That channel
-        // stands down for the span of the pump, so "handled" only ever means that somebody ELSE
-        // consumed the press; what the scaffold does about it is decided after, by the caller.
-        _pumpingBackDelegates = true;
-
-        try
+        // the window, which asks its page — this scaffold. The Scaffold class answers with MAUI's
+        // default for a window page, "not handled": it never acts on a press from in here, so
+        // "handled" only ever means that somebody ELSE consumed it — an app delegate, or the
+        // app's override of OnBackButtonPressed — and what the scaffold does about the press is
+        // decided after all of them have run, by the caller.
+        foreach (var del in lifecycle.GetEventDelegates<AndroidLifecycle.OnBackPressed>(nameof(AndroidLifecycle.OnBackPressed)))
         {
-            foreach (var del in lifecycle.GetEventDelegates<AndroidLifecycle.OnBackPressed>(nameof(AndroidLifecycle.OnBackPressed)))
-            {
-                handled = del(_backCallback.Activity) || handled;
-            }
-        }
-        finally
-        {
-            _pumpingBackDelegates = false;
+            handled = del(_backCallback.Activity) || handled;
         }
 
         return handled;
@@ -170,7 +187,7 @@ public partial class Scaffold
     /// <summary>
     /// Re-evaluates whether the scaffold consumes system back: only while the current stack has
     /// pushed pages, an overlay is presented, or the app has something of its own to be served
-    /// (back delegates, or an override of <see cref="OnBackButtonPressed"/>). At a root page
+    /// (back delegates, or an override of <c>OnBackButtonPressed</c>). At a root page
     /// with none of those the callback stays disabled so the platform default applies —
     /// the app backgrounds with the native predictive back-to-home preview intact, and back
     /// events flow to whatever other callbacks the app registered.
@@ -253,6 +270,13 @@ public partial class Scaffold
             return;
         }
 
+        // Nothing of the scaffold's own to consume, and .NET MAUI claiming this press too: it is
+        // MAUI's to serve.
+        if (TryLeaveBackToMaui())
+        {
+            return;
+        }
+
         // No preview (button/key back, a guarded page, or a gesture the preview was held back
         // for): the app's OnBackPressed lifecycle delegates get the FIRST chance — a popup
         // framework that consumes here (e.g. closing its topmost popup) wins over every Scaffold
@@ -303,6 +327,57 @@ public partial class Scaffold
             {
                 UpdateBackCallbackEnabled();
             }
+        }
+    }
+
+    /// <summary>
+    /// At a root page with nothing open the callback is on solely because the app asked for back.
+    /// Where .NET MAUI claims back for the very same reason (<see cref="MauiClaimsBackForOverride"/>)
+    /// its own callback sits right below this one, about to run the same delegates: pumping them
+    /// here as well would ask the app TWICE about one press — here, then there — and an app that
+    /// answers differently the second time (an "again to leave" it has just disarmed) could never
+    /// be left. The press goes down un-pumped instead: MAUI serves the delegates and, when none
+    /// of them handles it, passes it on to the platform itself.
+    /// </summary>
+    /// <remarks>
+    /// Only while this scaffold is its window's page: that is the page MAUI's claim is about. For
+    /// a scaffold hosted any other way MAUI's callback may well be off, and whatever else is
+    /// enabled down there would get the press with the app's delegates and its override never
+    /// asked — the scaffold keeps pumping them itself then, as it does on older MAUI.
+    /// </remarks>
+    /// <returns>Whether the press was handed over; <see langword="false"/> leaves it with the caller.</returns>
+    private bool TryLeaveBackToMaui()
+    {
+        if (!MauiClaimsBackForOverride
+            || !ReferenceEquals(Window?.Page, this)
+            || _backCallback is not { Enabled: true } callback
+            || Presenter is { HasOverlay: true }
+            || HasPushedPages())
+        {
+            return false;
+        }
+
+        var dispatcher = callback.Activity.OnBackPressedDispatcher;
+
+        callback.Enabled = false;
+
+        try
+        {
+            // The dispatcher has the last word on whether anybody is down there to take the
+            // press: with nobody, handing it over would send it straight to the platform, past
+            // the app's delegates and its override.
+            if (!dispatcher.HasEnabledCallbacks)
+            {
+                return false;
+            }
+
+            dispatcher.OnBackPressed();
+
+            return true;
+        }
+        finally
+        {
+            UpdateBackCallbackEnabled();
         }
     }
 

@@ -395,9 +395,12 @@ public static partial class SoftKeyboardManager
 
     private static void SetAnimationDuration(this NSDictionary dict)
     {
-        var durationObj = dict.GetValueOrDefault("UIKeyboardAnimationDurationUserInfoKey");
-        var durationNum = (NSNumber) NSObject.FromObject(durationObj);
-        var num = (double) durationNum;
+        if (dict.GetValueOrDefault("UIKeyboardAnimationDurationUserInfoKey") is not NSNumber durationNum)
+        {
+            return;
+        }
+
+        var num = durationNum.DoubleValue;
 
         if (num != 0)
         {

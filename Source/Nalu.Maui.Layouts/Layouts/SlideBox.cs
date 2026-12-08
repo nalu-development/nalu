@@ -232,13 +232,9 @@ public class SlideBox : Layout
     /// default behavior applies unchanged.
     /// </remarks>
     private void ApplyOrientationSafeAreaDefaults()
-    {
-#if NET10_0_OR_GREATER
-        SafeAreaEdges = Orientation == SlideBoxOrientation.Horizontal
+        => SafeAreaEdges = Orientation == SlideBoxOrientation.Horizontal
             ? new SafeAreaEdges(SafeAreaRegions.Container, SafeAreaRegions.None, SafeAreaRegions.Container, SafeAreaRegions.None)
             : new SafeAreaEdges(SafeAreaRegions.None, SafeAreaRegions.Container, SafeAreaRegions.None, SafeAreaRegions.Container);
-#endif
-    }
 
     /// <summary>Moves to the nearest enabled slide after the current one. Returns false at the end.</summary>
     public bool Next() => Step(1);

@@ -11,9 +11,9 @@
   </PropertyGroup>
 
   <PropertyGroup Label="Build">
-    <!-- Mobile-only Shell replacement (see scaffold-implementation-strategy.md): net10 for now, net11 soon.
+    <!-- Mobile-only Shell replacement (see scaffold-implementation-strategy.md): no Mac Catalyst, no Windows.
          Overridable (-p:ScaffoldTargetFrameworks=net10.0) so agents/CI on hosts without mobile workloads can build/test. -->
-    <ScaffoldTargetFrameworks Condition="'$(ScaffoldTargetFrameworks)' == ''">net10.0;net10.0-android;net10.0-ios26.0</ScaffoldTargetFrameworks>
+    <ScaffoldTargetFrameworks Condition="'$(ScaffoldTargetFrameworks)' == ''">net10.0;net10.0-android;net10.0-ios26.0;net11.0;net11.0-android;net11.0-ios27.2</ScaffoldTargetFrameworks>
     <TargetFrameworks>$(ScaffoldTargetFrameworks)</TargetFrameworks>
 
     <SingleProject>true</SingleProject>
@@ -39,7 +39,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion10)"/>
+    <PackageReference Condition="$(TargetFramework.StartsWith('net10'))" Include="Microsoft.Maui.Controls" Version="$(MauiVersion10)"/>
+    <PackageReference Condition="$(TargetFramework.StartsWith('net11'))" Include="Microsoft.Maui.Controls" Version="$(MauiVersion11)"/>
   </ItemGroup>
 
   <ItemGroup>

@@ -1,9 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Windows.Input;
-#if !NET9_0_OR_GREATER
-using Nalu.Internals;
-#endif
 
 namespace Nalu;
 
@@ -13,9 +10,7 @@ namespace Nalu;
 /// Provides a navigation command that can be used in XAML by providing a <see cref="Navigation" /> object as parameter.
 /// </summary>
 [SuppressMessage("Usage", "VSTHRD101:Avoid unsupported async delegates", Justification = "This is a command, not an async delegate")]
-#if NET9_0_OR_GREATER
 [RequireService([typeof(IProvideValueTarget)])]
-#endif
 // ReSharper disable once PartialTypeWithSinglePart
 public partial class NavigateCommand : IMarkupExtension<ICommand>
 {

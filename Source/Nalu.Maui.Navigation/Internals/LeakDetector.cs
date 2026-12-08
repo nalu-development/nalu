@@ -78,22 +78,14 @@ internal class LeakDetector : IDisposable
 
     private static async Task LogLeakAsync(object leakedObject, bool resurrected)
     {
-#if NET9_0_OR_GREATER
 #pragma warning disable CA1826 // Do not use Enumerable methods on indexable collections. Instead use the collection directly.
         var shell = Application.Current?.Windows.FirstOrDefault()?.Page as Shell;
 #pragma warning restore CA1826
-#else
-        var shell = Application.Current?.MainPage as Shell;
-#endif
 
         if (shell?.CurrentPage is { } page)
         {
             var objectName = leakedObject.GetType().Name + (resurrected ? " (resurrected)" : string.Empty);
-#if NET10_0_OR_GREATER
             await page.Dispatcher.DispatchAsync(() => _ = page.DisplayAlertAsync("Leak detected", $"{objectName} still alive", "OK"));
-#else
-            await page.Dispatcher.DispatchAsync(() => _ = page.DisplayAlert("Leak detected", $"{objectName} still alive", "OK"));
-#endif
         }
     }
 }

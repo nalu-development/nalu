@@ -117,7 +117,7 @@ it is visible, after all — while non-peeking slides stay lazy.
 ## Orientation and safe area
 
 `Orientation` (`Horizontal` default, or `Vertical`) picks the sliding axis. The safe-area
-contract follows it (on .NET 10):
+contract follows it:
 
 - insets on the **sliding axis** are consumed by the box (`Container`), so the page slot and
   peek bands never hide under a notch;

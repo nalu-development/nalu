@@ -22,11 +22,14 @@
          .resources folder blows NuGet's path-length limit (NU5123). -->
     <CompressBindingResourcePackage Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">true</CompressBindingResourcePackage>
 
-    <!-- iOS floor matches the other Nalu libraries; ActivityKit itself is gated at runtime
-         (iOS 16.2) — below that Support is Unavailable. -->
-    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">12.2</SupportedOSPlatformVersion>
+    <!-- iOS 15 is the lowest deployment target Xcode 27 builds the native bridge for (the
+         xcframework is shared by every iOS TFM, so the floor is too); ActivityKit itself is
+         gated at runtime (iOS 16.2) — below that Support is Unavailable. -->
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">21.0</SupportedOSPlatformVersion>
+    <!-- .NET 11 for Android starts at API 24 (XA4216); net10 keeps API 21. -->
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' and $(TargetFramework.StartsWith('net11'))">24.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
     <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
   </PropertyGroup>
@@ -50,8 +53,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Condition="$(TargetFramework.StartsWith('net9'))" Include="Microsoft.Maui.Controls" Version="$(MauiVersion9)"/>
     <PackageReference Condition="$(TargetFramework.StartsWith('net10'))" Include="Microsoft.Maui.Controls" Version="$(MauiVersion10)"/>
+    <PackageReference Condition="$(TargetFramework.StartsWith('net11'))" Include="Microsoft.Maui.Controls" Version="$(MauiVersion11)"/>
   </ItemGroup>
 
   <!-- Native ActivityKit bridge (MAUI Core's XcodeProject pattern): the .NET build drives

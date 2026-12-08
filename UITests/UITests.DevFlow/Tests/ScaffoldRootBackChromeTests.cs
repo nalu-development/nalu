@@ -353,6 +353,35 @@ public class ScaffoldRootBackChromeTests(NaluApp app) : BaseUiTest(app), IAsyncL
         }
     }
 
+    [Fact]
+    public async Task BackTheAppHookLetsThroughLeavesTheAppAndAsksItOnce()
+    {
+        SkipUnlessAndroid();
+
+        await App.TapAsync("RootBackRegisterHook");
+        await App.WaitForTextAsync(_delegates, "appdelegates:1");
+        await OpenHarnessAsync();
+        await App.WaitForTextAsync(_callbacks, "callbacks:enabled");
+
+        // Claimed, offered to the hook, declined: the press must still reach the platform.
+        await App.SystemBackAsync();
+
+        try
+        {
+            await App.WaitForAndroidAppBackgroundedAsync();
+        }
+        finally
+        {
+            // Same as BackAtRootLeavesTheApp: a fresh start is the one state later tests can rely on.
+            await App.RestartAppAsync();
+        }
+
+        // One press, one question. Whatever else claims back under the scaffold's callback gets
+        // the press next — and .NET MAUI's own callback, when it is on, asks every hook again.
+        await OpenHarnessAsync();
+        await App.WaitForTextAsync("RootBackPreviousHookState", "hook:calls=1,consumed=0");
+    }
+
     // ───────────────────────── a Scaffold subclass overriding OnBackButtonPressed ─────────────────────────
 
     [Fact]
@@ -384,7 +413,7 @@ public class ScaffoldRootBackChromeTests(NaluApp app) : BaseUiTest(app), IAsyncL
     }
 
     [Fact]
-    public async Task BackTheOverrideLetsThroughStillLeavesTheApp()
+    public async Task BackTheOverrideLetsThroughLeavesTheAppAndAsksItOnce()
     {
         SkipUnlessAndroid();
 
@@ -403,5 +432,11 @@ public class ScaffoldRootBackChromeTests(NaluApp app) : BaseUiTest(app), IAsyncL
             // Same as BackAtRootLeavesTheApp: a fresh start is the one state later tests can rely on.
             await App.RestartAppAsync();
         }
+
+        // One press, one question: .NET MAUI 10.0.110+ claims back for an overriding page too,
+        // and would ask the override again if the scaffold had already asked it itself. An
+        // "again to leave" that disarms on its second press would then never let the app go.
+        await OpenHarnessAsync(_overridePageName);
+        await App.WaitForTextAsync("RootBackPreviousOverrideState", "override:calls=1,consumed=0");
     }
 }

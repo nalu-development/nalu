@@ -4,7 +4,7 @@ using BenchmarkDotNet.Jobs;
 namespace Nalu.Maui.Benchmarks;
 
 [MemoryDiagnoser]
-[SimpleJob(RuntimeMoniker.Net90, warmupCount: 5, iterationCount: 15, invocationCount: 1000)]
+[SimpleJob(RuntimeMoniker.Net10_0, warmupCount: 5, iterationCount: 15, invocationCount: 1000)]
 public class VirtualScrollFlattenedAdapterBenchmarks
 {
     private StubAdapter _adapter = null!;
