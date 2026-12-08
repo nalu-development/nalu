@@ -101,7 +101,15 @@ public sealed class ScaffoldTabBarOverflowView : Border
         AutomationId = "TabBarOverflowPanel";
         StrokeThickness = 0;
 
-        var wrap = new HorizontalWrapLayout();
+        // The panel is chrome the scaffold measures and places itself, on the bar's own axis — and
+        // the bar ignores the side insets (see ScaffoldTabBarView). Left to their default, the
+        // panel and its wrap layout re-apply the container safe area when they are ARRANGED next
+        // to a side inset, having been MEASURED without it: on a narrow window with a one-sided
+        // inset (the outer screen of a foldable) the last slot of a full row then wraps onto a
+        // row the panel has no height for, and that item can be neither seen nor tapped.
+        SafeAreaEdges = SafeAreaEdges.None;
+
+        var wrap = new HorizontalWrapLayout { SafeAreaEdges = SafeAreaEdges.None };
 
         foreach (var root in barView.OverflowRoots)
         {
